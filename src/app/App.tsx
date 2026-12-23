@@ -1,25 +1,29 @@
 import { useEffect } from 'react';
 import { BottomNav } from '../ui/components/BottomNav';
-import { ConfirmDialog, Toasts } from '../ui/components/Feedback';
+import { ConfirmDialog, ErrorBoundary, Toasts } from '../ui/components/Feedback';
 import { ExpenseSheet } from '../ui/expense/ExpenseSheet';
 import { AnalysisScreen } from '../ui/screens/AnalysisScreen';
 import { BackupScreen } from '../ui/screens/BackupScreen';
+import { BudgetsScreen } from '../ui/screens/BudgetsScreen';
 import { CatalogScreen } from '../ui/screens/CatalogScreen';
 import { CategoriesScreen } from '../ui/screens/CategoriesScreen';
 import { ExpensesScreen } from '../ui/screens/ExpensesScreen';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { MoreScreen } from '../ui/screens/MoreScreen';
 import { useApp } from './AppContext';
-import { replacePath, ROUTES, useHashPath } from './router';
+import { replacePath, ROUTES, useHashRoute, type Route } from './router';
 
-function Screen({ path }: { path: string }) {
-  switch (path) {
+function Screen({ route }: { route: Route }) {
+  switch (route.path) {
     case ROUTES.expenses:
-      return <ExpensesScreen />;
+      // La clave reinicia los filtros al llegar con otros parámetros (desde Inicio o Análisis).
+      return <ExpensesScreen key={route.raw} params={route.params} />;
     case ROUTES.analysis:
       return <AnalysisScreen />;
     case ROUTES.more:
       return <MoreScreen />;
+    case ROUTES.budgets:
+      return <BudgetsScreen />;
     case ROUTES.categories:
       return <CategoriesScreen />;
     case ROUTES.accounts:
@@ -34,27 +38,33 @@ function Screen({ path }: { path: string }) {
 }
 
 export function App() {
-  const path = useHashPath();
+  const route = useHashRoute();
   const { expenseForm, openExpenseForm } = useApp();
 
   useEffect(() => {
-    if (path === ROUTES.newExpense) {
+    if (route.path === ROUTES.newExpense) {
       replacePath(ROUTES.home);
       openExpenseForm();
     }
-  }, [path, openExpenseForm]);
+  }, [route.path, openExpenseForm]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [path]);
+  }, [route.path]);
 
   return (
     <div className="app">
       <main className="app-main">
-        <Screen path={path} />
+        <ErrorBoundary key={route.path}>
+          <Screen route={route} />
+        </ErrorBoundary>
       </main>
-      <BottomNav current={path} />
-      {expenseForm && <ExpenseSheet key={expenseForm.key} request={expenseForm} />}
+      <BottomNav current={route.path} />
+      {expenseForm && (
+        <ErrorBoundary>
+          <ExpenseSheet key={expenseForm.key} request={expenseForm} />
+        </ErrorBoundary>
+      )}
       <ConfirmDialog />
       <Toasts />
     </div>

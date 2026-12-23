@@ -45,13 +45,13 @@ test('administrar cuentas', async ({ page }) => {
   await expect(page.locator('.entry-row')).toHaveCount(7);
   await page.getByRole('button', { name: 'Nueva' }).click();
   await page.getByRole('dialog', { name: 'Nueva cuenta' }).locator('input[name="name"]').fill('Nu');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.locator('.entry-name', { hasText: /^Nu$/ })).toBeVisible();
 
   // Duplicado
   await page.getByRole('button', { name: 'Nueva' }).click();
   await page.getByRole('dialog', { name: 'Nueva cuenta' }).locator('input[name="name"]').fill('nequi');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.getByText('Ya existe un elemento con ese nombre')).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -68,7 +68,7 @@ test('administrar métodos de pago', async ({ page }) => {
   await page.locator('.entry-row', { hasText: 'PSE' }).click();
   const dialog = page.getByRole('dialog', { name: 'Editar método de pago' });
   await dialog.locator('input[name="name"]').fill('PSE / Botón');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.locator('.entry-name', { hasText: 'PSE / Botón' })).toBeVisible();
 
   await page.locator('.entry-row', { hasText: 'Otro' }).click();

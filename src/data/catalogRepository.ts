@@ -1,11 +1,16 @@
 import { DomainError, InUseError, NotFoundError, ValidationError } from '../domain/errors';
 import { newId } from '../domain/text';
-import type { CatalogEntry } from '../domain/types';
+import type { Account, CatalogEntry, ID, PaymentMethod } from '../domain/types';
 import { validateCatalogName } from '../domain/validation';
 import type { AppDB } from './db';
 import { abortWith } from './tx';
 
 export type CatalogStoreName = 'accounts' | 'paymentMethods';
+
+interface CatalogValue {
+  accounts: Account;
+  paymentMethods: PaymentMethod;
+}
 
 const USAGE_INDEX = {
   accounts: 'by-account',
@@ -20,6 +25,8 @@ const ENTITY_LABEL: Record<CatalogStoreName, string> = {
 export interface CatalogEntryInput {
   name: string;
   icon: string;
+  /** Solo para cuentas. */
+  defaultPaymentMethodId?: ID | null;
 }
 
 export function sortCatalog<T extends { order: number; name: string }>(items: T[]): T[] {
@@ -27,28 +34,38 @@ export function sortCatalog<T extends { order: number; name: string }>(items: T[
 }
 
 /** Repositorio para catálogos simples: cuentas y métodos de pago. */
-export class CatalogRepository {
+export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
   constructor(
     private readonly db: AppDB,
-    private readonly store: CatalogStoreName,
+    private readonly store: S,
   ) {}
 
-  async list(): Promise<CatalogEntry[]> {
-    return sortCatalog(await this.db.getAll(this.store));
+  async list(): Promise<CatalogValue[S][]> {
+    return sortCatalog((await this.db.getAll(this.store)) as CatalogValue[S][]);
   }
 
-  async get(id: string): Promise<CatalogEntry> {
-    const item = await this.db.get(this.store, id);
+  async get(id: string): Promise<CatalogValue[S]> {
+    const item = (await this.db.get(this.store, id)) as CatalogValue[S] | undefined;
     if (!item) throw new NotFoundError(ENTITY_LABEL[this.store]);
     return item;
   }
 
-  async create(input: CatalogEntryInput): Promise<CatalogEntry> {
+  /** Campos propios de cada catálogo (las cuentas tienen método por defecto). */
+  private async extraFields(input: CatalogEntryInput): Promise<Partial<Account>> {
+    if (this.store !== 'accounts') return {};
+    const methodId = input.defaultPaymentMethodId ?? null;
+    if (methodId && !(await this.db.get('paymentMethods', methodId))) {
+      throw new ValidationError({ defaultPaymentMethodId: 'El método de pago no existe' });
+    }
+    return { defaultPaymentMethodId: methodId };
+  }
+
+  async create(input: CatalogEntryInput): Promise<CatalogValue[S]> {
     const all = await this.list();
     const error = validateCatalogName(input.name, all);
     if (error) throw new ValidationError({ name: error });
     const now = new Date().toISOString();
-    const item: CatalogEntry = {
+    const base: CatalogEntry = {
       id: newId(),
       name: input.name.trim(),
       icon: input.icon.trim(),
@@ -57,22 +74,29 @@ export class CatalogRepository {
       createdAt: now,
       updatedAt: now,
     };
+    const item = { ...base, ...(await this.extraFields(input)) } as CatalogValue[S];
     await this.db.add(this.store, item);
     return item;
   }
 
-  async update(id: string, input: CatalogEntryInput): Promise<CatalogEntry> {
+  async update(id: string, input: CatalogEntryInput): Promise<CatalogValue[S]> {
     const all = await this.list();
     const current = all.find((i) => i.id === id);
     if (!current) throw new NotFoundError(ENTITY_LABEL[this.store]);
     const error = validateCatalogName(input.name, all, id);
     if (error) throw new ValidationError({ name: error });
-    const item = { ...current, name: input.name.trim(), icon: input.icon.trim(), updatedAt: new Date().toISOString() };
+    const item = {
+      ...current,
+      name: input.name.trim(),
+      icon: input.icon.trim(),
+      ...(await this.extraFields(input)),
+      updatedAt: new Date().toISOString(),
+    } as CatalogValue[S];
     await this.db.put(this.store, item);
     return item;
   }
 
-  async setArchived(id: string, archived: boolean): Promise<CatalogEntry> {
+  async setArchived(id: string, archived: boolean): Promise<CatalogValue[S]> {
     const all = await this.list();
     const current = all.find((i) => i.id === id);
     if (!current) throw new NotFoundError(ENTITY_LABEL[this.store]);
@@ -84,14 +108,21 @@ export class CatalogRepository {
     return item;
   }
 
-  usageCount(id: string): Promise<number> {
-    return this.db.countFromIndex('expenses', USAGE_INDEX[this.store], id);
+  private get usageIndex(): 'by-account' | 'by-payment-method' {
+    return USAGE_INDEX[this.store as CatalogStoreName];
   }
 
-  /** Elimina definitivamente; solo si ningún gasto lo usa. */
+  usageCount(id: string): Promise<number> {
+    return this.db.countFromIndex('expenses', this.usageIndex, id);
+  }
+
+  /**
+   * Elimina definitivamente; solo si ningún gasto lo usa. Al eliminar un
+   * método de pago, las cuentas que lo tenían por defecto quedan sin método.
+   */
   async remove(id: string): Promise<void> {
-    const tx = this.db.transaction([this.store, 'expenses'], 'readwrite');
-    const usage = await tx.objectStore('expenses').index(USAGE_INDEX[this.store]).count(id);
+    const tx = this.db.transaction([this.store, 'expenses', 'accounts'], 'readwrite');
+    const usage = await tx.objectStore('expenses').index(this.usageIndex).count(id);
     if (usage > 0) return abortWith(tx, new InUseError(usage));
     const store = tx.objectStore(this.store);
     const all = await store.getAll();
@@ -100,6 +131,12 @@ export class CatalogRepository {
       return abortWith(tx, new DomainError('Debe quedar al menos un elemento activo'));
     }
     await store.delete(id);
+    if (this.store === 'paymentMethods') {
+      const accounts = tx.objectStore('accounts');
+      for (const account of await accounts.getAll()) {
+        if (account.defaultPaymentMethodId === id) await accounts.put({ ...account, defaultPaymentMethodId: null });
+      }
+    }
     await tx.done;
   }
 }

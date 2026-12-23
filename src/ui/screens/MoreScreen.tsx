@@ -17,6 +17,7 @@ window.addEventListener('beforeinstallprompt', (event) => {
 });
 
 const LINKS: Array<{ path: string; label: string; icon: IconName; detail: (counts: Record<string, number>) => string }> = [
+  { path: ROUTES.budgets, label: 'Presupuestos', icon: 'target', detail: (c) => (c.budgets ? `${c.budgets} activos` : 'Define límites de gasto') },
   { path: ROUTES.categories, label: 'Categorías', icon: 'tag', detail: (c) => `${c.categories} activas` },
   { path: ROUTES.accounts, label: 'Cuentas', icon: 'wallet', detail: (c) => `${c.accounts} activas` },
   { path: ROUTES.paymentMethods, label: 'Métodos de pago', icon: 'card', detail: (c) => `${c.paymentMethods} activos` },
@@ -39,6 +40,7 @@ export function MoreScreen() {
   }, []);
 
   const counts = {
+    budgets: data.budgets.filter((b) => b.active).length,
     categories: data.categories.filter((c) => !c.archived).length,
     accounts: data.accounts.filter((a) => !a.archived).length,
     paymentMethods: data.paymentMethods.filter((m) => !m.archived).length,

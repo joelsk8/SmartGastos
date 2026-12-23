@@ -46,6 +46,14 @@ export class ExpenseRepository {
     return expense;
   }
 
+  /** Vuelve a guardar un gasto eliminado conservando su id (para "Deshacer"). */
+  async restore(expense: Expense): Promise<Expense> {
+    await this.validate(normalizeExpenseInput(expense), expense);
+    const restored: Expense = { ...expense, ...pick(normalizeExpenseInput(expense)) };
+    await this.db.put('expenses', restored);
+    return restored;
+  }
+
   async remove(id: string): Promise<void> {
     await this.get(id);
     await this.db.delete('expenses', id);

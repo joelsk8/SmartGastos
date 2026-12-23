@@ -12,9 +12,22 @@
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>SmartGastos</title>
+    <style>
+      /* Pantalla de carga mínima (antes de que cargue la app). */
+      .splash { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+        font-family: system-ui, sans-serif; color: #64748b; background: #f4f6f8; }
+      .splash img { animation: splash-pulse 1.2s ease-in-out infinite; }
+      @keyframes splash-pulse { 50% { opacity: 0.5; transform: scale(0.95); } }
+      @media (prefers-color-scheme: dark) { .splash { background: #0b1220; color: #94a3b8; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="splash" role="status" aria-live="polite">
+        <img src="/icons/icon.svg" width="72" height="72" alt="" />
+        <p>Cargando SmartGastos…</p>
+      </div>
+    </div>
     <noscript>SmartGastos necesita JavaScript para funcionar.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -42,8 +42,26 @@ export interface CatalogEntry extends Auditable {
   order: number;
 }
 
-export type Account = CatalogEntry;
+export interface Account extends CatalogEntry {
+  /** Método que se preselecciona al elegir esta cuenta (p. ej. Nequi → Pago móvil). */
+  defaultPaymentMethodId: ID | null;
+}
+
 export type PaymentMethod = CatalogEntry;
+
+export type BudgetPeriod = 'week' | 'month' | 'year';
+
+export interface Budget extends Auditable {
+  id: ID;
+  /** `null` = presupuesto general (todas las categorías). */
+  categoryId: ID | null;
+  /** Límite en COP, entero positivo. */
+  amount: number;
+  period: BudgetPeriod;
+  active: boolean;
+}
+
+export type BudgetInput = Pick<Budget, 'categoryId' | 'amount' | 'period' | 'active'>;
 
 export interface Expense extends Auditable {
   id: ID;

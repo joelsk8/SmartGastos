@@ -1,13 +1,27 @@
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useApp } from '../../app/AppContext';
+import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 
 export function Toasts() {
-  const { toasts } = useApp();
+  const { toasts, dismissToast } = useApp();
   return (
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.tone}`}>
-          {t.message}
+          <span className="toast-message">{t.message}</span>
+          {t.action && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                dismissToast(t.id);
+                void t.action?.run();
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>
@@ -42,7 +56,7 @@ export function ConfirmDialog() {
   );
 }
 
-export function EmptyState({ icon, title, children }: { icon: string; title: string; children?: React.ReactNode }) {
+export function EmptyState({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {
   return (
     <div className="empty-state">
       <span className="empty-icon" aria-hidden="true">
@@ -52,4 +66,42 @@ export function EmptyState({ icon, title, children }: { icon: string; title: str
       {children}
     </div>
   );
+}
+
+interface BoundaryState {
+  error: Error | null;
+}
+
+/** Evita la pantalla en blanco ante un error inesperado de renderizado; los datos no se tocan. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, BoundaryState> {
+  override state: BoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): BoundaryState {
+    return { error };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('SmartGastos: error de interfaz', error, info.componentStack);
+  }
+
+  override render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="fatal" role="alert">
+        <h1>Algo salió mal</h1>
+        <p>Ocurrió un error inesperado en la pantalla. Tus datos están a salvo en este dispositivo.</p>
+        <p className="fatal-detail">{this.state.error.message}</p>
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={() => {
+            window.location.hash = '/';
+            window.location.reload();
+          }}
+        >
+          <Icon name="restore" size={18} /> Volver al inicio
+        </button>
+      </div>
+    );
+  }
 }

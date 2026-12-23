@@ -29,6 +29,11 @@ test('funciona sin conexión después de la primera carga', async ({ page, conte
   // También se puede registrar sin conexión.
   await addExpense(page, { amount: '3000', description: 'Sin conexión', category: 'Otros' });
   await expect(page.getByRole('button', { name: 'Editar Sin conexión' })).toBeVisible();
+  // Las demás pantallas también funcionan sin red.
+  await page.goto('/#/mas/presupuestos');
+  await expect(page.getByRole('heading', { name: 'Presupuestos' })).toBeVisible();
+  await page.goto('/#/analisis');
+  await expect(page.getByRole('heading', { name: 'Ranking de categorías' })).toBeVisible();
   await context.setOffline(false);
 });
 
@@ -43,7 +48,7 @@ test('diseño responsive: navegación inferior y sin desbordamiento horizontal',
   const viewport = page.viewportSize()!;
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
 
-  for (const path of ['/', '/#/gastos', '/#/analisis', '/#/mas', '/#/mas/categorias']) {
+  for (const path of ['/', '/#/gastos', '/#/analisis', '/#/mas', '/#/mas/categorias', '/#/mas/presupuestos', '/#/mas/cuentas']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `desbordamiento en ${path}`).toBeLessThanOrEqual(0);
@@ -51,7 +56,7 @@ test('diseño responsive: navegación inferior y sin desbordamiento horizontal',
 
   // El formulario de gasto cabe en la pantalla y el botón Guardar es visible.
   await fab.click();
-  await expect(page.getByRole('button', { name: 'Guardar' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toBeInViewport();
 });
 
 test('acceso directo del manifest abre el formulario', async ({ page }) => {

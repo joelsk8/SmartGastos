@@ -74,8 +74,9 @@ export class CategoryRepository {
     return this.db.countFromIndex('expenses', 'by-category', id);
   }
 
+  /** Elimina la categoría (si no tiene gastos) junto con sus presupuestos. */
   async remove(id: string): Promise<void> {
-    const tx = this.db.transaction(['categories', 'expenses'], 'readwrite');
+    const tx = this.db.transaction(['categories', 'expenses', 'budgets'], 'readwrite');
     const usage = await tx.objectStore('expenses').index('by-category').count(id);
     if (usage > 0) return abortWith(tx, new InUseError(usage));
     const all = await tx.objectStore('categories').getAll();
@@ -84,6 +85,8 @@ export class CategoryRepository {
       return abortWith(tx, new DomainError('Debe quedar al menos una categoría activa'));
     }
     await tx.objectStore('categories').delete(id);
+    const budgets = tx.objectStore('budgets');
+    for (const key of await budgets.index('by-category').getAllKeys(id)) await budgets.delete(key);
     await tx.done;
   }
 

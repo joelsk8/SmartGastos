@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeExpense, seedCatalogs } from '../../test/fixtures';
-import { applyQuickEntry, initialFormState, toExpenseInput, visibleOptions } from './formModel';
+import { applyQuickEntry, initialFormState, selectAccount, toExpenseInput, visibleOptions } from './formModel';
 
 const catalogs = seedCatalogs();
 const NOW = new Date(2026, 11, 23, 9, 5);
@@ -48,5 +48,20 @@ describe('visibleOptions', () => {
       { id: 'c', archived: true },
     ];
     expect(visibleOptions(items, 'b').map((i) => i.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('duplicar y método por defecto', () => {
+  it('duplicar copia los datos con fecha y hora actuales', () => {
+    const template = makeExpense({ amount: 39900, description: 'Netflix', date: '2026-11-23', time: '20:00' });
+    const state = initialFormState(null, catalogs, { accountId: null, paymentMethodId: null }, NOW, template);
+    expect(state).toMatchObject({ amount: 39900, description: 'Netflix', date: '2026-12-23', time: '09:05' });
+  });
+
+  it('al elegir una cuenta con método por defecto se selecciona el método', () => {
+    const base = initialFormState(null, catalogs, { accountId: 'acc-efectivo', paymentMethodId: 'pm-efectivo' }, NOW);
+    expect(selectAccount(base, 'acc-nequi', catalogs)).toMatchObject({ accountId: 'acc-nequi', paymentMethodId: 'pm-pago-movil' });
+    // Bancolombia no tiene método por defecto: se conserva el actual.
+    expect(selectAccount(base, 'acc-bancolombia', catalogs).paymentMethodId).toBe('pm-efectivo');
   });
 });

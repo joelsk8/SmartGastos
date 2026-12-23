@@ -5,7 +5,7 @@ const money = (text: string | null) => (text ?? '').replace(/\s/g, ' ');
 
 test('crear un gasto actualiza el resumen y los recientes', async ({ page }) => {
   await openApp(page);
-  await expect(page.getByText('Aún no tienes gastos')).toBeVisible();
+  await expect(page.getByText('¡Bienvenido a SmartGastos!')).toBeVisible();
 
   await addExpense(page, { amount: '18000', description: 'Almuerzo ejecutivo', category: 'Alimentación', account: 'Nequi' });
 
@@ -18,24 +18,25 @@ test('crear un gasto actualiza el resumen y los recientes', async ({ page }) => 
 test('validaciones impiden guardar un gasto incompleto', async ({ page }) => {
   await openApp(page);
   await page.getByRole('button', { name: 'Agregar gasto' }).click();
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuevo gasto' });
   await expect(dialog.getByText('Ingresa un valor mayor a cero')).toBeVisible();
   await expect(dialog.getByText('Escribe una descripción')).toBeVisible();
   await expect(dialog.getByText('Selecciona una categoría')).toBeVisible();
 });
 
-test('registro rápido "18000 almuerzo nequi" precarga el formulario', async ({ page }) => {
+test('registro rápido incompleto precarga el formulario', async ({ page }) => {
   await openApp(page);
-  await page.getByLabel('Registro rápido').fill('18000 almuerzo nequi');
-  await page.getByRole('button', { name: 'Registrar' }).click();
+  // Sin método: Bancolombia no tiene método por defecto → se completa en el formulario.
+  await page.getByLabel('Registro rápido').fill('18000 almuerzo bancolombia');
+  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Nuevo gasto' });
   await expect(dialog.locator('input[name="amount"]')).toHaveValue('18.000');
   await expect(dialog.locator('input[name="description"]')).toHaveValue('Almuerzo');
   await expect(dialog.getByRole('radio', { name: 'Alimentación' })).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByRole('radio', { name: 'Nequi' })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog.getByRole('radio', { name: 'Bancolombia' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('period-count')).toHaveText('1');
 });
@@ -49,7 +50,7 @@ test('editar y eliminar un gasto desde el historial', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Editar gasto' });
   await dialog.locator('input[name="amount"]').fill('65000');
   await dialog.locator('input[name="description"]').fill('Gasolina tanqueo');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.getByText('Gasto actualizado')).toBeVisible();
   expect(money(await page.getByTestId('results-summary').textContent())).toBe('1 gasto · $ 65.000');
 
@@ -99,7 +100,7 @@ test('el dashboard y el análisis muestran indicadores', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Evolución' })).toBeVisible();
 
   await goTo(page, 'Análisis');
-  await expect(page.getByRole('heading', { name: 'Distribución por categoría' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ranking de categorías' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Distribución por categoría/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Por cuenta' })).toBeVisible();
 });

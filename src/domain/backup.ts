@@ -1,15 +1,18 @@
+import { validateBudget } from './budgets';
 import { DomainError } from './errors';
 import { isValidColor, validateExpense } from './validation';
-import type { Account, Catalogs, Category, Expense, PaymentMethod } from './types';
+import type { Account, Budget, BudgetPeriod, Catalogs, Category, CatalogEntry, Expense, PaymentMethod } from './types';
 
 export const BACKUP_APP = 'SmartGastos';
-export const BACKUP_SCHEMA_VERSION = 1;
+/** v1: Fase 1. v2: presupuestos y método por defecto de las cuentas. */
+export const BACKUP_SCHEMA_VERSION = 2;
 
 export interface BackupData {
   categories: Category[];
   accounts: Account[];
   paymentMethods: PaymentMethod[];
   expenses: Expense[];
+  budgets: Budget[];
 }
 
 export interface BackupFile {
@@ -51,7 +54,7 @@ function parseAudit(raw: Json, label: string) {
   return { createdAt: raw.createdAt, updatedAt: raw.updatedAt };
 }
 
-function parseCatalogEntry(raw: unknown, label: string): Account {
+function parseCatalogEntry(raw: unknown, label: string): CatalogEntry {
   if (!isObject(raw) || !isString(raw.id) || !isString(raw.name) || !raw.name.trim()) fail(`elemento inválido en ${label}`);
   return {
     id: raw.id,
@@ -74,6 +77,29 @@ function parseCategory(raw: unknown): Category {
     return { id: s.id, name: s.name, archived: s.archived === true };
   });
   return { ...base, color: obj.color, subcategories: subs };
+}
+
+function parseAccount(raw: unknown, methodIds: ReadonlySet<string>): Account {
+  const base = parseCatalogEntry(raw, 'cuentas');
+  const value = (raw as Json).defaultPaymentMethodId;
+  if (value !== undefined && value !== null && (!isString(value) || !methodIds.has(value))) {
+    fail(`método por defecto inválido en la cuenta "${base.name}"`);
+  }
+  return { ...base, defaultPaymentMethodId: (value as string | null | undefined) ?? null };
+}
+
+function parseBudget(raw: unknown): Budget {
+  if (!isObject(raw) || !isString(raw.id)) fail('presupuesto sin id');
+  if (raw.categoryId !== null && !isString(raw.categoryId)) fail(`categoría inválida en el presupuesto ${raw.id}`);
+  if (typeof raw.amount !== 'number' || !isString(raw.period)) fail(`datos inválidos en el presupuesto ${raw.id}`);
+  return {
+    id: raw.id,
+    categoryId: raw.categoryId as string | null,
+    amount: raw.amount,
+    period: raw.period as BudgetPeriod,
+    active: raw.active !== false,
+    ...parseAudit(raw, `el presupuesto ${raw.id}`),
+  };
 }
 
 function parseExpense(raw: unknown): Expense {
@@ -106,10 +132,12 @@ export function parseBackup(input: unknown): BackupFile {
   if (!isObject(input.data)) fail('sin datos');
   const data = input.data;
 
+  const paymentMethods = requireArray(data, 'paymentMethods').map((m) => parseCatalogEntry(m, 'métodos de pago'));
+  const methodIds = new Set(paymentMethods.map((m) => m.id));
   const catalogs: Catalogs = {
     categories: requireArray(data, 'categories').map(parseCategory),
-    accounts: requireArray(data, 'accounts').map((a) => parseCatalogEntry(a, 'cuentas')),
-    paymentMethods: requireArray(data, 'paymentMethods').map((m) => parseCatalogEntry(m, 'métodos de pago')),
+    accounts: requireArray(data, 'accounts').map((a) => parseAccount(a, methodIds)),
+    paymentMethods,
   };
   checkUniqueIds(catalogs.categories, 'categorías');
   checkUniqueIds(catalogs.categories.flatMap((c) => c.subcategories), 'subcategorías');
@@ -125,10 +153,19 @@ export function parseBackup(input: unknown): BackupFile {
     if (first) fail(`gasto "${e.description || e.id}": ${first}`);
   }
 
+  // Los respaldos v1 no tienen presupuestos.
+  const budgets = input.schemaVersion >= 2 ? requireArray(data, 'budgets').map(parseBudget) : [];
+  checkUniqueIds(budgets, 'presupuestos');
+  budgets.forEach((b, i) => {
+    const errors = validateBudget(b, catalogs.categories, budgets.slice(0, i));
+    const first = Object.values(errors)[0];
+    if (first) fail(`presupuesto ${b.id}: ${first}`);
+  });
+
   return {
     app: BACKUP_APP,
-    schemaVersion: input.schemaVersion,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: isString(input.exportedAt) ? input.exportedAt : '',
-    data: { ...catalogs, expenses },
+    data: { ...catalogs, expenses, budgets },
   };
 }

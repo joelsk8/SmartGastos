@@ -2,37 +2,47 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import type { Repositories } from '../data';
 import type { LastUsed } from '../data/settingsRepository';
 import { resolvePeriod, todayISO, type Period } from '../domain/dates';
-import type { Catalogs, DateRange, Expense, ISODate } from '../domain/types';
+import type { Budget, Catalogs, DateRange, Expense, ISODate } from '../domain/types';
 
 export interface AppData extends Catalogs {
   expenses: Expense[];
+  budgets: Budget[];
   lastUsed: LastUsed;
 }
 
 export async function loadAppData(repos: Repositories): Promise<AppData> {
-  const [expenses, categories, accounts, paymentMethods, lastUsed] = await Promise.all([
+  const [expenses, categories, accounts, paymentMethods, budgets, lastUsed] = await Promise.all([
     repos.expenses.list(),
     repos.categories.list(),
     repos.accounts.list(),
     repos.paymentMethods.list(),
+    repos.budgets.list(),
     repos.settings.getLastUsed(),
   ]);
-  return { expenses, categories, accounts, paymentMethods, lastUsed };
+  return { expenses, categories, accounts, paymentMethods, budgets, lastUsed };
 }
 
 export interface ExpenseFormRequest {
   expense: Expense | null;
   quickText: string;
+  /** Gasto a duplicar: precarga sus datos en un gasto nuevo con fecha y hora actuales. */
+  template: Expense | null;
   /** Cambia en cada apertura para reiniciar el formulario. */
   key: number;
 }
 
-export type ToastTone = 'success' | 'error';
+export type ToastTone = 'success' | 'warning' | 'error';
+
+export interface ToastAction {
+  label: string;
+  run(): void | Promise<void>;
+}
 
 export interface ToastMessage {
   id: number;
   message: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 export interface ConfirmOptions {
@@ -55,10 +65,11 @@ interface AppContextValue {
   range: DateRange;
   today: ISODate;
   expenseForm: ExpenseFormRequest | null;
-  openExpenseForm(expense?: Expense | null, quickText?: string): void;
+  openExpenseForm(expense?: Expense | null, quickText?: string, template?: Expense | null): void;
   closeExpenseForm(): void;
   toasts: ToastMessage[];
-  notify(message: string, tone?: ToastTone): void;
+  notify(message: string, tone?: ToastTone, action?: ToastAction): void;
+  dismissToast(id: number): void;
   confirmRequest: ConfirmRequest | null;
   confirm(options: ConfirmOptions): Promise<boolean>;
 }
@@ -75,18 +86,24 @@ export function AppProvider({ repos, initialData, children }: { repos: Repositor
 
   const refresh = useCallback(async () => setData(await loadAppData(repos)), [repos]);
 
-  const openExpenseForm = useCallback((expense: Expense | null = null, quickText = '') => {
+  const openExpenseForm = useCallback((expense: Expense | null = null, quickText = '', template: Expense | null = null) => {
     counter.current += 1;
-    setExpenseForm({ expense, quickText, key: counter.current });
+    setExpenseForm({ expense, quickText, template, key: counter.current });
   }, []);
   const closeExpenseForm = useCallback(() => setExpenseForm(null), []);
 
-  const notify = useCallback((message: string, tone: ToastTone = 'success') => {
-    counter.current += 1;
-    const id = counter.current;
-    setToasts((list) => [...list.slice(-2), { id, message, tone }]);
-    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), tone === 'error' ? 5000 : 2600);
-  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
+
+  const notify = useCallback(
+    (message: string, tone: ToastTone = 'success', action?: ToastAction) => {
+      counter.current += 1;
+      const id = counter.current;
+      setToasts((list) => [...list.slice(-2), { id, message, tone, action }]);
+      const duration = action ? 6000 : tone === 'success' ? 2600 : 5000;
+      window.setTimeout(() => dismissToast(id), duration);
+    },
+    [dismissToast],
+  );
 
   const confirm = useCallback(
     (options: ConfirmOptions) =>
@@ -119,10 +136,11 @@ export function AppProvider({ repos, initialData, children }: { repos: Repositor
       closeExpenseForm,
       toasts,
       notify,
+      dismissToast,
       confirmRequest,
       confirm,
     }),
-    [repos, data, refresh, period, range, today, expenseForm, openExpenseForm, closeExpenseForm, toasts, notify, confirmRequest, confirm],
+    [repos, data, refresh, period, range, today, expenseForm, openExpenseForm, closeExpenseForm, toasts, notify, dismissToast, confirmRequest, confirm],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

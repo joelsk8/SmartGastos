@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DomainError, InUseError, ValidationError } from '../domain/errors';
+import { seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
 import { expenseInput } from '../test/fixtures';
 import { openAppDB, type AppDB } from './db';
 import { createRepositories, type Repositories } from './index';
@@ -167,21 +169,128 @@ describe('SettingsRepository', () => {
 describe('BackupRepository', () => {
   it('exporta e importa reemplazando todos los datos', async () => {
     await repos.expenses.create(expenseInput({ description: 'Respaldado' }));
-    await repos.accounts.create({ name: 'Nu', icon: '💳' });
+    await repos.accounts.create({ name: 'Nu', icon: '💳', defaultPaymentMethodId: 'pm-tarjeta-credito' });
+    await repos.budgets.create({ categoryId: 'cat-alimentacion', amount: 500000, period: 'month', active: true });
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
+    expect(backup.schemaVersion).toBe(2);
 
     await repos.expenses.create(expenseInput({ description: 'Posterior' }));
     await repos.categories.create({ name: 'Temporal', icon: '', color: '#000000' });
+    await repos.budgets.create({ categoryId: null, amount: 1, period: 'week', active: true });
 
     const summary = await repos.backup.importAll(backup);
-    expect(summary).toEqual({ expenses: 1, categories: 13, accounts: 8, paymentMethods: 7 });
+    expect(summary).toEqual({ expenses: 1, categories: 13, accounts: 8, paymentMethods: 7, budgets: 1 });
     expect((await repos.expenses.list()).map((e) => e.description)).toEqual(['Respaldado']);
     expect((await repos.categories.list()).some((c) => c.name === 'Temporal')).toBe(false);
+    expect((await repos.budgets.list()).map((b) => b.categoryId)).toEqual(['cat-alimentacion']);
+    expect((await repos.accounts.list()).find((a) => a.name === 'Nu')?.defaultPaymentMethodId).toBe('pm-tarjeta-credito');
   });
 
   it('no modifica nada si el respaldo es inválido', async () => {
     await repos.expenses.create(expenseInput());
     await expect(repos.backup.importAll({ app: 'Otra' })).rejects.toBeInstanceOf(DomainError);
     expect(await repos.expenses.count()).toBe(1);
+  });
+});
+
+describe('BudgetRepository', () => {
+  const input = { categoryId: 'cat-alimentacion', amount: 600000, period: 'month' as const, active: true };
+
+  it('crea, edita, activa/desactiva y elimina', async () => {
+    const created = await repos.budgets.create(input);
+    expect(created).toMatchObject(input);
+    const updated = await repos.budgets.update(created.id, { ...input, amount: 700000, period: 'week' });
+    expect(updated).toMatchObject({ amount: 700000, period: 'week', createdAt: created.createdAt });
+    expect((await repos.budgets.setActive(created.id, false)).active).toBe(false);
+    await repos.budgets.remove(created.id);
+    expect(await repos.budgets.list()).toEqual([]);
+  });
+
+  it('valida y evita duplicados por categoría y período', async () => {
+    await repos.budgets.create(input);
+    await expect(repos.budgets.create(input)).rejects.toBeInstanceOf(ValidationError);
+    await expect(repos.budgets.create({ ...input, amount: 0, period: 'week' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(repos.budgets.create({ ...input, categoryId: 'nope' })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('persiste al reabrir y lista los generales primero', async () => {
+    await repos.budgets.create(input);
+    await repos.budgets.create({ ...input, categoryId: null });
+    await reopen();
+    expect((await repos.budgets.list()).map((b) => b.categoryId)).toEqual([null, 'cat-alimentacion']);
+  });
+
+  it('al eliminar una categoría se eliminan sus presupuestos', async () => {
+    await repos.budgets.create({ ...input, categoryId: 'cat-mascotas' });
+    await repos.budgets.create({ ...input, categoryId: null });
+    await repos.categories.remove('cat-mascotas');
+    expect((await repos.budgets.list()).map((b) => b.categoryId)).toEqual([null]);
+  });
+});
+
+describe('método de pago por defecto de las cuentas', () => {
+  it('los datos iniciales lo traen y se puede cambiar', async () => {
+    const accounts = await repos.accounts.list();
+    expect(accounts.find((a) => a.id === 'acc-nequi')?.defaultPaymentMethodId).toBe('pm-pago-movil');
+    expect(accounts.find((a) => a.id === 'acc-bancolombia')?.defaultPaymentMethodId).toBeNull();
+    const updated = await repos.accounts.update('acc-bancolombia', { name: 'Bancolombia', icon: '🏦', defaultPaymentMethodId: 'pm-transferencia' });
+    expect(updated.defaultPaymentMethodId).toBe('pm-transferencia');
+    await expect(repos.accounts.update('acc-bancolombia', { name: 'Bancolombia', icon: '🏦', defaultPaymentMethodId: 'nope' })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('al eliminar un método, las cuentas que lo usaban quedan sin método por defecto', async () => {
+    const method = await repos.paymentMethods.create({ name: 'Bre-B', icon: '⚡' });
+    const account = await repos.accounts.create({ name: 'Nu', icon: '💳', defaultPaymentMethodId: method.id });
+    await repos.paymentMethods.remove(method.id);
+    expect((await repos.accounts.get(account.id)).defaultPaymentMethodId).toBeNull();
+  });
+});
+
+describe('ExpenseRepository.restore', () => {
+  it('restaura un gasto eliminado conservando su id', async () => {
+    const created = await repos.expenses.create(expenseInput());
+    await repos.expenses.remove(created.id);
+    await repos.expenses.restore(created);
+    expect(await repos.expenses.get(created.id)).toEqual(created);
+  });
+});
+
+describe('migración v1 → v2', () => {
+  it('conserva los datos, crea presupuestos y asigna métodos por defecto', async () => {
+    const name = `legacy-${n}`;
+    // Base de datos tal como la creaba la Fase 1 (versión 1, sin presupuestos).
+    const legacy = await openDB(name, 1, {
+      upgrade(database) {
+        const expenses = database.createObjectStore('expenses', { keyPath: 'id' });
+        expenses.createIndex('by-date', 'date');
+        expenses.createIndex('by-category', 'categoryId');
+        expenses.createIndex('by-subcategory', 'subcategoryId');
+        expenses.createIndex('by-account', 'accountId');
+        expenses.createIndex('by-payment-method', 'paymentMethodId');
+        database.createObjectStore('categories', { keyPath: 'id' });
+        database.createObjectStore('accounts', { keyPath: 'id' });
+        database.createObjectStore('paymentMethods', { keyPath: 'id' });
+        database.createObjectStore('meta');
+      },
+    });
+    const now = '2026-01-01T00:00:00.000Z';
+    for (const c of seedCategories(now)) await legacy.put('categories', c);
+    for (const m of seedPaymentMethods(now)) await legacy.put('paymentMethods', m);
+    for (const a of seedAccounts(now)) {
+      const { defaultPaymentMethodId: _omit, ...v1Account } = a;
+      await legacy.put('accounts', v1Account);
+    }
+    await legacy.put('accounts', { id: 'custom', name: 'Mi banco', icon: '🏦', archived: false, order: 9, createdAt: now, updatedAt: now });
+    await legacy.put('expenses', { id: 'old', ...expenseInput(), createdAt: now, updatedAt: now });
+    legacy.close();
+
+    const migrated = await openAppDB(name);
+    const r = createRepositories(migrated);
+    expect((await r.expenses.get('old')).description).toBe('Almuerzo');
+    expect(await r.budgets.list()).toEqual([]);
+    const accounts = await r.accounts.list();
+    expect(accounts.find((a) => a.id === 'acc-nequi')?.defaultPaymentMethodId).toBe('pm-pago-movil');
+    expect(accounts.find((a) => a.id === 'custom')?.defaultPaymentMethodId).toBeNull();
+    migrated.close();
   });
 });

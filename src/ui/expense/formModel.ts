@@ -1,6 +1,6 @@
 import type { LastUsed } from '../../data/settingsRepository';
 import { currentTime, todayISO } from '../../domain/dates';
-import type { QuickEntryResult } from '../../domain/quickEntry';
+import type { QuickEntryFields } from '../../domain/quickEntry';
 import type { CatalogEntry, Catalogs, Expense, ExpenseInput, ID } from '../../domain/types';
 
 /** Estado editable del formulario; `amount` es null mientras el campo está vacío. */
@@ -21,12 +21,20 @@ function pickDefault(items: readonly CatalogEntry[], preferred: ID | null): ID {
   return active.find((i) => i.id === preferred)?.id ?? active[0]?.id ?? '';
 }
 
+/**
+ * Estado inicial del formulario: edición (copia el gasto), duplicado (copia
+ * la plantilla con fecha y hora actuales) o nuevo (valores por defecto).
+ */
 export function initialFormState(
   expense: Expense | null,
   catalogs: Catalogs,
   lastUsed: LastUsed,
   now: Date = new Date(),
+  template: Expense | null = null,
 ): ExpenseFormState {
+  if (template) {
+    return { ...initialFormState(template, catalogs, lastUsed, now), date: todayISO(now), time: currentTime(now) };
+  }
   if (expense) {
     return {
       amount: expense.amount,
@@ -54,7 +62,7 @@ export function initialFormState(
 }
 
 /** Combina el resultado del intérprete rápido con el estado actual (solo los campos reconocidos). */
-export function applyQuickEntry(state: ExpenseFormState, result: QuickEntryResult): ExpenseFormState {
+export function applyQuickEntry(state: ExpenseFormState, result: QuickEntryFields): ExpenseFormState {
   const next = { ...state };
   if (result.amount !== undefined) next.amount = result.amount;
   if (result.description !== undefined) next.description = result.description;
@@ -68,6 +76,13 @@ export function applyQuickEntry(state: ExpenseFormState, result: QuickEntryResul
   if (result.time !== undefined) next.time = result.time;
   if (result.note !== undefined) next.note = result.note;
   return next;
+}
+
+/** Cambia la cuenta y, si la cuenta tiene un método por defecto activo, también el método. */
+export function selectAccount(state: ExpenseFormState, accountId: ID, catalogs: Catalogs): ExpenseFormState {
+  const account = catalogs.accounts.find((a) => a.id === accountId);
+  const method = catalogs.paymentMethods.find((m) => m.id === account?.defaultPaymentMethodId && !m.archived);
+  return { ...state, accountId, paymentMethodId: method?.id ?? state.paymentMethodId };
 }
 
 export function toExpenseInput(state: ExpenseFormState): ExpenseInput {

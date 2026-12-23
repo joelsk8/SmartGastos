@@ -31,7 +31,7 @@ const CONFIG: Record<CatalogKind, KindConfig> = {
   },
 };
 
-type Editing = CatalogEntry | 'new' | null;
+type Editing = (CatalogEntry & { defaultPaymentMethodId?: string | null }) | 'new' | null;
 
 /** Administración de cuentas o métodos de pago (misma lógica, distinto repositorio). */
 export function CatalogScreen({ kind }: { kind: CatalogKind }) {
@@ -40,7 +40,7 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
   const [editing, setEditing] = useState<Editing>(null);
   const config = CONFIG[kind];
   const repo: CatalogRepository = repos[kind];
-  const items = data[kind];
+  const items: CatalogEntry[] = data[kind];
   const active = items.filter((i) => !i.archived);
   const archived = items.filter((i) => i.archived);
   const current = editing === 'new' ? null : editing;
@@ -111,8 +111,20 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
         >
           <EntryForm
             id="catalog-form"
-            initial={{ name: current?.name ?? '', icon: current?.icon ?? config.icons[0] ?? '', color: '' }}
+            initial={{
+              name: current?.name ?? '',
+              icon: current?.icon ?? config.icons[0] ?? '',
+              color: '',
+              defaultPaymentMethodId: current?.defaultPaymentMethodId ?? null,
+            }}
             icons={config.icons}
+            methodOptions={
+              kind === 'accounts'
+                ? data.paymentMethods
+                    .filter((m) => !m.archived || m.id === current?.defaultPaymentMethodId)
+                    .map((m) => ({ id: m.id, label: `${m.icon} ${m.name}` }))
+                : undefined
+            }
             onSubmit={async (values) => {
               if (current) await repo.update(current.id, values);
               else await repo.create(values);

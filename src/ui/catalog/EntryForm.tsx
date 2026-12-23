@@ -7,6 +7,8 @@ export interface EntryValues {
   name: string;
   icon: string;
   color: string;
+  /** Solo para cuentas. */
+  defaultPaymentMethodId?: string | null;
 }
 
 export const CATEGORY_COLORS = [
@@ -19,12 +21,14 @@ interface EntryFormProps {
   initial: EntryValues;
   icons: string[];
   showColor?: boolean;
+  /** Si se indica, muestra el selector de método de pago por defecto (cuentas). */
+  methodOptions?: Array<{ id: string; label: string }>;
   onSubmit(values: EntryValues): Promise<void>;
   children?: ReactNode;
 }
 
 /** Formulario de nombre, ícono y (opcional) color para elementos de catálogo. */
-export function EntryForm({ id, initial, icons, showColor = false, onSubmit, children }: EntryFormProps) {
+export function EntryForm({ id, initial, icons, showColor = false, methodOptions, onSubmit, children }: EntryFormProps) {
   const { notify } = useApp();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -101,6 +105,26 @@ export function EntryForm({ id, initial, icons, showColor = false, onSubmit, chi
           </div>
           {errors.color && <span className="field-error">{errors.color}</span>}
         </fieldset>
+      )}
+      {methodOptions && (
+        <label className="field">
+          <span className="field-label">Método de pago por defecto</span>
+          <select
+            name="defaultPaymentMethodId"
+            value={values.defaultPaymentMethodId ?? ''}
+            onChange={(e) => setValues((v) => ({ ...v, defaultPaymentMethodId: e.target.value || null }))}
+            aria-invalid={Boolean(errors.defaultPaymentMethodId)}
+          >
+            <option value="">Ninguno (usar el último)</option>
+            {methodOptions.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+          <span className="field-hint">Se selecciona automáticamente al elegir esta cuenta.</span>
+          {errors.defaultPaymentMethodId && <span className="field-error">{errors.defaultPaymentMethodId}</span>}
+        </label>
       )}
       {children}
     </form>

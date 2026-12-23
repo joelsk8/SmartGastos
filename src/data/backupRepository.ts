@@ -6,9 +6,10 @@ export interface ImportSummary {
   categories: number;
   accounts: number;
   paymentMethods: number;
+  budgets: number;
 }
 
-const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods'] as const;
+const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets'] as const;
 
 export class BackupRepository {
   constructor(private readonly db: AppDB) {}
@@ -20,14 +21,15 @@ export class BackupRepository {
       accounts: await tx.objectStore('accounts').getAll(),
       paymentMethods: await tx.objectStore('paymentMethods').getAll(),
       expenses: await tx.objectStore('expenses').getAll(),
+      budgets: await tx.objectStore('budgets').getAll(),
     };
     await tx.done;
     return createBackup(data);
   }
 
   /**
-   * Reemplaza todos los datos por los del respaldo, en una sola transacción:
-   * si algo falla, no se modifica nada.
+   * Reemplaza todos los datos por los del respaldo (v1 o v2), en una sola
+   * transacción: si algo falla, no se modifica nada.
    */
   async importAll(raw: unknown): Promise<ImportSummary> {
     const { data } = parseBackup(raw);
@@ -38,6 +40,7 @@ export class BackupRepository {
       ...data.accounts.map((a) => tx.objectStore('accounts').put(a)),
       ...data.paymentMethods.map((m) => tx.objectStore('paymentMethods').put(m)),
       ...data.expenses.map((e) => tx.objectStore('expenses').put(e)),
+      ...data.budgets.map((b) => tx.objectStore('budgets').put(b)),
     ]);
     await tx.done;
     return {
@@ -45,6 +48,7 @@ export class BackupRepository {
       categories: data.categories.length,
       accounts: data.accounts.length,
       paymentMethods: data.paymentMethods.length,
+      budgets: data.budgets.length,
     };
   }
 }

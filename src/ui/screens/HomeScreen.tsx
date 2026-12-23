@@ -1,35 +1,53 @@
-import { useMemo } from 'react';
 import { useApp } from '../../app/AppContext';
-import { ROUTES } from '../../app/router';
+import { buildPath, ROUTES } from '../../app/router';
+import { useBreakdownRows, useBudgetStatuses, usePeriodAnalysis } from '../../app/useAnalysis';
 import { useLookups } from '../../app/useLookups';
-import { formatShortDate } from '../../domain/dates';
+import { formatRange, formatShortDate } from '../../domain/dates';
 import { formatCOP } from '../../domain/money';
-import { computePeriodStats } from '../../domain/stats';
-import { BreakdownList, EvolutionChart } from '../components/Charts';
+import { BudgetCard } from '../budgets/BudgetCard';
+import { BreakdownList, DeltaBadge, EvolutionChart } from '../components/Charts';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { EmptyState } from '../components/Feedback';
+import { Icon } from '../components/Icon';
 import { PeriodSelector } from '../components/PeriodSelector';
 import { QuickEntryBar } from '../components/QuickEntryBar';
 import { Card } from '../components/ScreenHeader';
 
 const RECENT_COUNT = 5;
 const TOP_CATEGORIES = 5;
+const HOME_BUDGETS = 3;
 
 export function HomeScreen() {
-  const { data, range, today } = useApp();
+  const { data, range, today, openExpenseForm } = useApp();
   const lookups = useLookups();
-  const stats = useMemo(() => computePeriodStats(data.expenses, range, today), [data.expenses, range, today]);
+  const rows = useBreakdownRows();
+  const { stats, comparison } = usePeriodAnalysis();
+  const budgets = useBudgetStatuses();
   const recent = data.expenses.slice(0, RECENT_COUNT);
   const top = stats.topCategory ? lookups.category(stats.topCategory.id) : null;
+  const hasAnyExpense = data.expenses.length > 0;
+
+  if (!hasAnyExpense) {
+    return (
+      <div className="screen">
+        <HomeHeader />
+        <QuickEntryBar />
+        <Card>
+          <EmptyState icon="👋" title="¡Bienvenido a SmartGastos!">
+            <p>Registra tu primer gasto con el botón + o escribiendo arriba algo como “18000 almuerzo nequi”.</p>
+            <button type="button" className="button button-primary" onClick={() => openExpenseForm()}>
+              <Icon name="plus" size={18} /> Registrar gasto
+            </button>
+          </EmptyState>
+        </Card>
+        <BudgetTeaser hasBudgets={data.budgets.length > 0} />
+      </div>
+    );
+  }
 
   return (
     <div className="screen">
-      <header className="home-header">
-        <h1>
-          Smart<span>Gastos</span>
-        </h1>
-      </header>
-
+      <HomeHeader />
       <QuickEntryBar />
       <PeriodSelector />
 
@@ -43,57 +61,118 @@ export function HomeScreen() {
             <strong data-testid="period-count">{stats.count}</strong> {stats.count === 1 ? 'gasto' : 'gastos'}
           </span>
           <span>
-            <strong>{formatCOP(stats.dailyAverage)}</strong> promedio diario
+            <strong>{formatCOP(stats.dailyAverage)}</strong> por día
           </span>
+        </div>
+        <div className="hero-compare" data-testid="period-comparison">
+          {comparison.change === null ? (
+            <span>Sin gastos en el período anterior para comparar</span>
+          ) : (
+            <>
+              <DeltaBadge change={comparison.change} />
+              <span>
+                vs {formatCOP(comparison.previous)} {comparison.ranges.partial ? 'a esta altura del' : 'en el'} período anterior (
+                {formatRange(comparison.ranges.previous)})
+              </span>
+            </>
+          )}
         </div>
       </section>
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <span className="stat-label">Gasto máximo</span>
-          <strong className="stat-value">{stats.max ? formatCOP(stats.max.amount) : '—'}</strong>
-          <span className="stat-detail">
-            {stats.max ? `${stats.max.description} · ${formatShortDate(stats.max.date)}` : 'Sin gastos'}
-          </span>
+      {stats.count === 0 ? (
+        <Card>
+          <EmptyState icon="🗓️" title="Sin gastos en este período">
+            <p>Cambia el período o registra un gasto.</p>
+          </EmptyState>
+        </Card>
+      ) : (
+        <div className="stat-grid">
+          <div className="stat-card">
+            <span className="stat-label">Gasto máximo</span>
+            <strong className="stat-value">{stats.max ? formatCOP(stats.max.amount) : '—'}</strong>
+            <span className="stat-detail">{stats.max ? `${stats.max.description} · ${formatShortDate(stats.max.date)}` : ''}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Mayor categoría</span>
+            <strong className="stat-value">{top ? `${top.icon} ${top.name}` : '—'}</strong>
+            <span className="stat-detail">
+              {stats.topCategory ? `${formatCOP(stats.topCategory.total)} · ${Math.round(stats.topCategory.share * 100)}%` : ''}
+            </span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Promedio por gasto</span>
+            <strong className="stat-value">{formatCOP(stats.averagePerExpense)}</strong>
+            <span className="stat-detail">en {stats.count} {stats.count === 1 ? 'registro' : 'registros'}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">{comparison.projected !== null ? 'Proyección al cierre' : 'Período cerrado'}</span>
+            <strong className="stat-value">{formatCOP(comparison.projected ?? stats.total)}</strong>
+            <span className="stat-detail">{comparison.projected !== null ? 'al ritmo actual' : formatRange(range)}</span>
+          </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-label">Mayor categoría</span>
-          <strong className="stat-value">{top ? `${top.icon} ${top.name}` : '—'}</strong>
-          <span className="stat-detail">
-            {stats.topCategory ? `${formatCOP(stats.topCategory.total)} · ${Math.round(stats.topCategory.share * 100)}%` : 'Sin gastos'}
-          </span>
-        </div>
-      </div>
+      )}
+
+      {budgets.length > 0 ? (
+        <Card title="Presupuestos" action={<a href={`#${ROUTES.budgets}`} className="link">Gestionar</a>}>
+          <div className="budget-list">
+            {budgets.slice(0, HOME_BUDGETS).map((s) => (
+              <BudgetCard key={s.budget.id} status={s} compact />
+            ))}
+          </div>
+        </Card>
+      ) : (
+        <BudgetTeaser hasBudgets={data.budgets.length > 0} />
+      )}
 
       {stats.count > 0 && (
         <>
           <Card title="Por categoría" action={<a href={`#${ROUTES.analysis}`} className="link">Ver análisis</a>}>
             <BreakdownList
-              rows={stats.byCategory.slice(0, TOP_CATEGORIES).map((g) => {
-                const c = lookups.category(g.id);
-                return { id: g.id, label: c.name, icon: c.icon, color: c.color, value: g.total, count: g.count, share: g.share };
-              })}
+              rows={rows.categories(stats.byCategory.slice(0, TOP_CATEGORIES))}
+              extra={(row) => (
+                <a className="link" href={`#${buildPath(ROUTES.expenses, { categoria: row.id, desde: range.start, hasta: range.end })}`}>
+                  Ver gastos
+                </a>
+              )}
             />
           </Card>
           <Card title="Evolución">
-            <EvolutionChart series={stats.series} granularity={stats.granularity} />
+            <EvolutionChart series={stats.series} granularity={stats.granularity} today={today} />
           </Card>
         </>
       )}
 
-      <Card title="Gastos recientes" action={recent.length > 0 && <a href={`#${ROUTES.expenses}`} className="link">Ver todos</a>}>
-        {recent.length ? (
-          <ul className="expense-list">
-            {recent.map((e) => (
-              <ExpenseRow key={e.id} expense={e} showDate />
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon="🧾" title="Aún no tienes gastos">
-            <p>Toca el botón + para registrar el primero.</p>
-          </EmptyState>
-        )}
+      <Card title="Gastos recientes" action={<a href={`#${ROUTES.expenses}`} className="link">Ver todos</a>}>
+        <ul className="expense-list">
+          {recent.map((e) => (
+            <ExpenseRow key={e.id} expense={e} showDate />
+          ))}
+        </ul>
       </Card>
     </div>
+  );
+}
+
+function HomeHeader() {
+  return (
+    <header className="home-header">
+      <h1>
+        Smart<span>Gastos</span>
+      </h1>
+    </header>
+  );
+}
+
+/** Invitación discreta a crear presupuestos (o aviso de que todos están desactivados). */
+function BudgetTeaser({ hasBudgets }: { hasBudgets: boolean }) {
+  return (
+    <a href={`#${ROUTES.budgets}`} className="teaser">
+      <Icon name="target" />
+      <span>
+        <strong>{hasBudgets ? 'Tus presupuestos están desactivados' : 'Controla tus límites'}</strong>
+        <span>{hasBudgets ? 'Actívalos para ver tu avance aquí.' : 'Crea un presupuesto mensual y recibe alertas al acercarte.'}</span>
+      </span>
+      <Icon name="chevronRight" size={18} />
+    </a>
   );
 }

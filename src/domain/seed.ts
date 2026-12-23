@@ -82,8 +82,20 @@ function seedCatalog(prefix: string, seeds: Array<[string, string]>, now: string
   }));
 }
 
+/** Método de pago por defecto de las cuentas iniciales (las ambiguas quedan sin valor). */
+export const SEED_ACCOUNT_DEFAULT_METHOD: Record<string, string> = {
+  'acc-efectivo': 'pm-efectivo',
+  'acc-nequi': 'pm-pago-movil',
+  'acc-daviplata': 'pm-pago-movil',
+  'acc-tarjeta-debito': 'pm-tarjeta-debito',
+  'acc-tarjeta-credito': 'pm-tarjeta-credito',
+};
+
 export function seedAccounts(now: string): Account[] {
-  return seedCatalog('acc', ACCOUNT_SEEDS, now);
+  return seedCatalog('acc', ACCOUNT_SEEDS, now).map((a) => ({
+    ...a,
+    defaultPaymentMethodId: SEED_ACCOUNT_DEFAULT_METHOD[a.id] ?? null,
+  }));
 }
 
 export function seedPaymentMethods(now: string): PaymentMethod[] {

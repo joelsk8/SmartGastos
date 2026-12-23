@@ -114,6 +114,69 @@ export function elapsedDays(range: DateRange, today: ISODate): number {
   return diffDays(range.start, today) + 1;
 }
 
+function lastDayOfMonth(iso: ISODate): ISODate {
+  const d = parseISODate(iso);
+  return toISODate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+}
+
+function addMonths(iso: ISODate, months: number): ISODate {
+  const d = parseISODate(iso);
+  return toISODate(new Date(d.getFullYear(), d.getMonth() + months, 1));
+}
+
+function monthIndex(iso: ISODate): number {
+  const [y = 0, m = 1] = iso.split('-').map(Number);
+  return y * 12 + (m - 1);
+}
+
+/**
+ * Rango inmediatamente anterior y de la misma "forma": meses completos se
+ * comparan con los meses completos anteriores (dic → nov, año → año anterior);
+ * cualquier otro rango, con el mismo número de días justo antes.
+ */
+export function previousRange(range: DateRange): DateRange {
+  const fullMonths = range.start.endsWith('-01') && range.end === lastDayOfMonth(range.end);
+  if (fullMonths) {
+    const months = monthIndex(range.end) - monthIndex(range.start) + 1;
+    const start = addMonths(range.start, -months);
+    return { start, end: lastDayOfMonth(addMonths(range.end, -months)) };
+  }
+  const length = daysInRange(range);
+  return { start: addDays(range.start, -length), end: addDays(range.start, -1) };
+}
+
+export interface ComparisonRanges {
+  current: DateRange;
+  previous: DateRange;
+  /** El período actual todavía está en curso (se compara la misma porción). */
+  partial: boolean;
+}
+
+/**
+ * Rangos comparables: si el período está en curso, compara solo los días
+ * transcurridos (1–23 dic vs 1–23 nov) para no comparar un mes parcial con uno completo.
+ */
+export function comparisonRanges(range: DateRange, today: ISODate): ComparisonRanges {
+  const previous = previousRange(range);
+  if (today >= range.start && today < range.end) {
+    const elapsed = diffDays(range.start, today);
+    const end = addDays(previous.start, elapsed);
+    return {
+      current: { start: range.start, end: today },
+      previous: { start: previous.start, end: end < previous.end ? end : previous.end },
+      partial: true,
+    };
+  }
+  return { current: range, previous, partial: false };
+}
+
+/** Día de la semana con lunes = 0 … domingo = 6. */
+export function weekdayIndex(iso: ISODate): number {
+  return (parseISODate(iso).getDay() + 6) % 7;
+}
+
+export const WEEKDAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
 const dayHeaderFormat = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
 const shortFormat = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short' });
 const monthFormat = new Intl.DateTimeFormat('es-CO', { month: 'short', year: '2-digit' });

@@ -1,10 +1,29 @@
-import { BasicQuickEntryParser } from './basicParser';
-import type { QuickEntryParser } from './types';
+import { SmartQuickEntryParser } from './parser';
+import type { QuickEntryParser, QuickEntryResult } from './types';
 
-export type { QuickEntryContext, QuickEntryParser, QuickEntryResult } from './types';
+export type {
+  QuickEntryAmbiguity,
+  QuickEntryContext,
+  QuickEntryField,
+  QuickEntryFields,
+  QuickEntryMatch,
+  QuickEntryOption,
+  QuickEntryParser,
+  QuickEntryResult,
+} from './types';
+
+/** Intérprete activo de la aplicación (sustituible sin tocar la UI). */
+export const quickEntryParser: QuickEntryParser = new SmartQuickEntryParser();
 
 /**
- * Intérprete activo de la aplicación. Para la Fase 2 basta con sustituir
- * esta instancia por la implementación del motor inteligente.
+ * El resultado basta para guardar sin abrir el formulario: valor, categoría,
+ * cuenta y método reconocidos con certeza y sin ambigüedades.
  */
-export const quickEntryParser: QuickEntryParser = new BasicQuickEntryParser();
+export function isCompleteQuickEntry(result: QuickEntryResult): boolean {
+  const required = ['amount', 'category', 'account', 'paymentMethod'] as const;
+  return (
+    result.ambiguities.length === 0 &&
+    Boolean(result.amount && result.categoryId && result.accountId && result.paymentMethodId && result.description) &&
+    required.every((field) => result.matches.some((m) => m.field === field && m.certain))
+  );
+}

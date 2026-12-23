@@ -1,26 +1,43 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../../app/AppContext';
-import { formatDayHeader, PERIOD_LABELS, resolvePeriod, type PeriodPreset } from '../../domain/dates';
+import { formatDayHeader, formatRange, isValidISODate, PERIOD_LABELS, resolvePeriod, type PeriodPreset } from '../../domain/dates';
 import { EMPTY_FILTER, filterExpenses, groupByDate, isFilterActive, SORT_LABELS, sortExpenses, type ExpenseFilter, type SortKey } from '../../domain/filters';
 import { formatCOP } from '../../domain/money';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { ScreenHeader } from '../components/ScreenHeader';
+import type { DateRange } from '../../domain/types';
 
-type RangeOption = 'all' | Exclude<PeriodPreset, 'custom'>;
-const RANGE_OPTIONS: RangeOption[] = ['all', 'today', 'week', 'month', 'lastMonth', 'year'];
+type RangeOption = 'all' | PeriodPreset;
+const RANGE_OPTIONS: RangeOption[] = ['all', 'today', 'week', 'month', 'lastMonth', 'year', 'custom'];
 
-export function ExpensesScreen() {
+/** Filtros iniciales desde la URL (#/gastos?categoria=…&desde=…&hasta=…), usados por Inicio y Análisis. */
+function initialFromParams(params: URLSearchParams): { filter: ExpenseFilter; range: DateRange | null } {
+  const desde = params.get('desde') ?? '';
+  const hasta = params.get('hasta') ?? '';
+  return {
+    filter: { ...EMPTY_FILTER, categoryId: params.get('categoria') || null },
+    range: isValidISODate(desde) && isValidISODate(hasta) ? { start: desde, end: hasta } : null,
+  };
+}
+
+export function ExpensesScreen({ params }: { params: URLSearchParams }) {
   const { data, today } = useApp();
-  const [filter, setFilter] = useState<ExpenseFilter>(EMPTY_FILTER);
-  const [rangeOption, setRangeOption] = useState<RangeOption>('all');
+  const [initial] = useState(() => initialFromParams(params));
+  const [filter, setFilter] = useState<ExpenseFilter>(initial.filter);
+  const [rangeOption, setRangeOption] = useState<RangeOption>(initial.range ? 'custom' : 'all');
+  const [customRange, setCustomRange] = useState<DateRange>(initial.range ?? { start: today, end: today });
   const [sort, setSort] = useState<SortKey>('date-desc');
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(Boolean(initial.range || initial.filter.categoryId));
 
   const effectiveFilter = useMemo<ExpenseFilter>(
-    () => ({ ...filter, range: rangeOption === 'all' ? null : resolvePeriod({ preset: rangeOption }) }),
-    [filter, rangeOption, today],
+    () => ({
+      ...filter,
+      range:
+        rangeOption === 'all' ? null : rangeOption === 'custom' ? resolvePeriod({ preset: 'custom', custom: customRange }) : resolvePeriod({ preset: rangeOption }),
+    }),
+    [filter, rangeOption, customRange, today],
   );
   const results = useMemo(
     () => sortExpenses(filterExpenses(data.expenses, effectiveFilter, data), sort),
@@ -76,6 +93,18 @@ export function ExpensesScreen() {
               ))}
             </select>
           </label>
+          {rangeOption === 'custom' && (
+            <div className="custom-range filters-wide">
+              <label>
+                <span>Desde</span>
+                <input type="date" value={customRange.start} onChange={(e) => e.target.value && setCustomRange((r) => ({ ...r, start: e.target.value }))} />
+              </label>
+              <label>
+                <span>Hasta</span>
+                <input type="date" value={customRange.end} onChange={(e) => e.target.value && setCustomRange((r) => ({ ...r, end: e.target.value }))} />
+              </label>
+            </div>
+          )}
           <label className="field">
             <span className="field-label">Categoría</span>
             <select value={filter.categoryId ?? ''} onChange={(e) => update({ categoryId: e.target.value || null })}>
@@ -129,6 +158,7 @@ export function ExpensesScreen() {
 
       <p className="results-summary" data-testid="results-summary">
         {results.length} {results.length === 1 ? 'gasto' : 'gastos'} · {formatCOP(total)}
+        {effectiveFilter.range && <span className="muted"> · {formatRange(effectiveFilter.range)}</span>}
       </p>
 
       {results.length === 0 ? (
