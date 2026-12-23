@@ -75,10 +75,49 @@ export interface Expense extends Auditable {
   accountId: ID;
   paymentMethodId: ID;
   note: string;
+  /** v3: gasto recurrente que lo generó (ausente en gastos manuales y en datos anteriores). */
+  recurringId?: ID;
 }
 
-/** Datos editables de un gasto (sin metadatos). */
-export type ExpenseInput = Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>;
+/** Datos editables de un gasto (sin metadatos ni origen). */
+export type ExpenseInput = Omit<Expense, 'id' | 'createdAt' | 'updatedAt' | 'recurringId'>;
+
+/** v3: palabra o expresión propia del usuario para el registro rápido ("onces" → Alimentación › Merienda). */
+export interface VocabularyTerm extends Auditable {
+  id: ID;
+  /** Tal como la escribió el usuario. */
+  term: string;
+  /** Clave normalizada (minúsculas, sin tildes ni signos); única. */
+  normalized: string;
+  categoryId: ID;
+  subcategoryId: ID | null;
+}
+
+export type VocabularyInput = Pick<VocabularyTerm, 'term' | 'categoryId' | 'subcategoryId'>;
+
+export type RecurringFrequency = 'week' | 'month' | 'year';
+
+/** v3: gasto que se repite (arriendo, Netflix…). Genera gastos solo cuando el usuario lo confirma. */
+export interface RecurringExpense extends Auditable {
+  id: ID;
+  description: string;
+  amount: number;
+  categoryId: ID;
+  subcategoryId: ID | null;
+  accountId: ID;
+  paymentMethodId: ID;
+  frequency: RecurringFrequency;
+  /** Fecha de la próxima ocurrencia pendiente. */
+  nextDate: ISODate;
+  /** Día del mes de referencia (1–31) para no perder el 31 tras pasar por febrero. */
+  anchorDay: number;
+  active: boolean;
+}
+
+export type RecurringInput = Pick<
+  RecurringExpense,
+  'description' | 'amount' | 'categoryId' | 'subcategoryId' | 'accountId' | 'paymentMethodId' | 'frequency' | 'nextDate' | 'active'
+>;
 
 export interface DateRange {
   start: ISODate;

@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
 import { budgetAlerts } from '../domain/budgets';
 import { errorMessage } from '../domain/errors';
-import type { Expense, ExpenseInput } from '../domain/types';
+import type { Expense, ExpenseInput, VocabularyInput } from '../domain/types';
+import { vocabularyTarget } from '../domain/vocabulary';
 import { budgetAlertMessage } from '../ui/budgets/budgetText';
 import { useApp } from './AppContext';
 import { useLookups } from './useLookups';
@@ -24,9 +25,17 @@ export function useExpenseActions() {
     [data.expenses, data.budgets, today, notify, lookups],
   );
 
-  /** Crea o actualiza; lanza ValidationError para que el formulario muestre los campos. */
+  /**
+   * Crea o actualiza; lanza ValidationError para que el formulario muestre los campos.
+   * `undo` ofrece deshacer el registro; `learn` ofrece recordar una palabra del
+   * registro rápido que el usuario tuvo que corregir.
+   */
   const saveExpense = useCallback(
-    async (input: ExpenseInput, editing: Expense | null, options: { undo?: boolean } = {}): Promise<Expense> => {
+    async (
+      input: ExpenseInput,
+      editing: Expense | null,
+      options: { undo?: boolean; learn?: VocabularyInput | null } = {},
+    ): Promise<Expense> => {
       const saved = editing ? await repos.expenses.update(editing.id, input) : await repos.expenses.create(input);
       await repos.settings.setLastUsed({ accountId: saved.accountId, paymentMethodId: saved.paymentMethodId });
       await refresh();
@@ -44,11 +53,28 @@ export function useExpenseActions() {
             },
           }
         : undefined;
-      notify(editing ? 'Gasto actualizado' : 'Gasto guardado', 'success', undo);
+      const learn = !undo && !editing ? options.learn : null;
+      if (learn) {
+        const target = vocabularyTarget(learn, data);
+        notify(`Gasto guardado. ¿Recordar “${learn.term}” como ${target}?`, 'success', {
+          label: 'Recordar',
+          run: async () => {
+            try {
+              await repos.vocabulary.create(learn);
+              await refresh();
+              notify(`Aprendido: “${learn.term}” → ${target}`);
+            } catch (error) {
+              notify(errorMessage(error), 'error');
+            }
+          },
+        });
+      } else {
+        notify(editing ? 'Gasto actualizado' : 'Gasto guardado', 'success', undo);
+      }
       warnBudgets(saved, editing?.id ?? null);
       return saved;
     },
-    [repos, refresh, notify, warnBudgets],
+    [repos, refresh, notify, warnBudgets, data],
   );
 
   /** Pide confirmación, elimina y ofrece restaurar. Devuelve true si se eliminó. */

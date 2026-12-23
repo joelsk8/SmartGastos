@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { digitsToAmount, formatNumber } from '../../domain/money';
 
 interface AmountFieldProps {
@@ -15,6 +15,7 @@ export const AmountField = forwardRef<HTMLInputElement, AmountFieldProps>(functi
   { label, value, onChange, error, name = 'amount', size = 'large' },
   ref,
 ) {
+  const errorId = useId();
   return (
     <label className={`field amount-field amount-${size}`}>
       <span className="field-label">{label}</span>
@@ -25,14 +26,21 @@ export const AmountField = forwardRef<HTMLInputElement, AmountFieldProps>(functi
           name={name}
           type="text"
           inputMode="numeric"
+          pattern="[0-9.]*"
           autoComplete="off"
+          enterKeyHint="next"
           placeholder="0"
           value={value === null ? '' : formatNumber(value)}
           onChange={(e) => onChange(digitsToAmount(e.target.value))}
           aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
         />
       </span>
-      {error && <span className="field-error">{error}</span>}
+      {error && (
+        <span id={errorId} className="field-error">
+          {error}
+        </span>
+      )}
     </label>
   );
 });

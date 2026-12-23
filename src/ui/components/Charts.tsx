@@ -68,10 +68,28 @@ export interface Bar {
 export function BarChart({ bars, reference, ariaLabel }: { bars: Bar[]; reference?: { value: number; label: string }; ariaLabel: string }) {
   const max = Math.max(...bars.map((b) => b.value), reference?.value ?? 0, 0);
   const pct = (value: number) => (max > 0 ? (value / max) * 100 : 0);
+  const withValue = bars.filter((b) => b.value > 0);
   return (
     <div className="bar-chart">
-      <div className="bar-chart-max">{max > 0 ? formatCompactCOP(max) : ''}</div>
-      <div className="bar-chart-bars" role="img" aria-label={ariaLabel}>
+      {/* Alternativa textual: los lectores de pantalla leen la tabla en lugar de las barras. */}
+      <table className="sr-only">
+        <caption>
+          {ariaLabel}
+          {reference && reference.value > 0 ? `. ${reference.label}` : ''}
+          {withValue.length === 0 ? '. Sin gastos.' : ''}
+        </caption>
+        <tbody>
+          {withValue.map((b) => (
+            <tr key={b.key}>
+              <td>{b.title}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="bar-chart-max" aria-hidden="true">
+        {max > 0 ? formatCompactCOP(max) : ''}
+      </div>
+      <div className="bar-chart-bars" aria-hidden="true">
         {reference && reference.value > 0 && (
           <div className="bar-chart-reference" style={{ bottom: `${pct(reference.value)}%` }}>
             <span>{reference.label}</span>
@@ -107,7 +125,9 @@ export function EvolutionChart({ series, granularity, today }: { series: SeriesP
       ariaLabel="Evolución del gasto"
       bars={series.map((p, i) => ({
         key: p.key,
-        label: i % labelEvery === 0 ? label(p.key) : '',
+        // Etiquetas espaciadas; la última siempre se muestra y la anterior se omite si quedaría encima.
+        label:
+          i === series.length - 1 || (i % labelEvery === 0 && series.length - 1 - i > labelEvery) ? label(p.key) : '',
         value: p.total,
         title: `${label(p.key)}: ${formatCOP(p.total)}`,
         highlight: p.key === currentKey,
@@ -132,7 +152,7 @@ export function DeltaBadge({ change, compact = false }: { change: number | null;
 
 export function ProgressBar({ ratio, level, label }: { ratio: number; level: BudgetLevel; label: string }) {
   return (
-    <div
+    <span
       className={`progress progress-${level}`}
       role="progressbar"
       aria-label={label}
@@ -140,8 +160,8 @@ export function ProgressBar({ ratio, level, label }: { ratio: number; level: Bud
       aria-valuemax={100}
       aria-valuenow={Math.round(Math.min(ratio, 1) * 100)}
     >
-      <div className="progress-fill" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
-    </div>
+      <span className="progress-fill" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+    </span>
   );
 }
 

@@ -4,6 +4,7 @@ import type { Account, CatalogEntry, ID, PaymentMethod } from '../domain/types';
 import { validateCatalogName } from '../domain/validation';
 import type { AppDB } from './db';
 import { abortWith } from './tx';
+import { countRecurringUsage } from './usage';
 
 export type CatalogStoreName = 'accounts' | 'paymentMethods';
 
@@ -15,6 +16,11 @@ interface CatalogValue {
 const USAGE_INDEX = {
   accounts: 'by-account',
   paymentMethods: 'by-payment-method',
+} as const;
+
+const USAGE_FIELD = {
+  accounts: 'accountId',
+  paymentMethods: 'paymentMethodId',
 } as const;
 
 const ENTITY_LABEL: Record<CatalogStoreName, string> = {
@@ -112,17 +118,21 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
     return USAGE_INDEX[this.store as CatalogStoreName];
   }
 
-  usageCount(id: string): Promise<number> {
-    return this.db.countFromIndex('expenses', this.usageIndex, id);
+  /** Gastos y gastos recurrentes que lo usan. */
+  async usageCount(id: string): Promise<number> {
+    const [expenses, recurring] = await Promise.all([this.db.countFromIndex('expenses', this.usageIndex, id), this.db.getAll('recurring')]);
+    return expenses + countRecurringUsage(recurring, USAGE_FIELD[this.store as CatalogStoreName], id);
   }
 
   /**
-   * Elimina definitivamente; solo si ningún gasto lo usa. Al eliminar un
+   * Elimina definitivamente; solo si ningún gasto ni recurrente lo usa. Al eliminar un
    * método de pago, las cuentas que lo tenían por defecto quedan sin método.
    */
   async remove(id: string): Promise<void> {
-    const tx = this.db.transaction([this.store, 'expenses', 'accounts'], 'readwrite');
-    const usage = await tx.objectStore('expenses').index(this.usageIndex).count(id);
+    const tx = this.db.transaction([this.store, 'expenses', 'accounts', 'recurring'], 'readwrite');
+    const usage =
+      (await tx.objectStore('expenses').index(this.usageIndex).count(id)) +
+      countRecurringUsage(await tx.objectStore('recurring').getAll(), USAGE_FIELD[this.store as CatalogStoreName], id);
     if (usage > 0) return abortWith(tx, new InUseError(usage));
     const store = tx.objectStore(this.store);
     const all = await store.getAll();

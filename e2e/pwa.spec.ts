@@ -34,6 +34,10 @@ test('funciona sin conexión después de la primera carga', async ({ page, conte
   await expect(page.getByRole('heading', { name: 'Presupuestos' })).toBeVisible();
   await page.goto('/#/analisis');
   await expect(page.getByRole('heading', { name: 'Ranking de categorías' })).toBeVisible();
+  await page.goto('/#/mas/recurrentes');
+  await expect(page.getByRole('heading', { name: 'Gastos recurrentes' })).toBeVisible();
+  await page.goto('/#/mas/vocabulario');
+  await expect(page.getByRole('heading', { name: 'Vocabulario' })).toBeVisible();
   await context.setOffline(false);
 });
 
@@ -48,7 +52,7 @@ test('diseño responsive: navegación inferior y sin desbordamiento horizontal',
   const viewport = page.viewportSize()!;
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
 
-  for (const path of ['/', '/#/gastos', '/#/analisis', '/#/mas', '/#/mas/categorias', '/#/mas/presupuestos', '/#/mas/cuentas']) {
+  for (const path of ['/', '/#/gastos', '/#/analisis', '/#/mas', '/#/mas/categorias', '/#/mas/presupuestos', '/#/mas/cuentas', '/#/mas/recurrentes', '/#/mas/vocabulario', '/#/mas/respaldo']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `desbordamiento en ${path}`).toBeLessThanOrEqual(0);

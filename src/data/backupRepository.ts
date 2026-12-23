@@ -7,9 +7,11 @@ export interface ImportSummary {
   accounts: number;
   paymentMethods: number;
   budgets: number;
+  vocabulary: number;
+  recurring: number;
 }
 
-const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets'] as const;
+const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring'] as const;
 
 export class BackupRepository {
   constructor(private readonly db: AppDB) {}
@@ -22,13 +24,15 @@ export class BackupRepository {
       paymentMethods: await tx.objectStore('paymentMethods').getAll(),
       expenses: await tx.objectStore('expenses').getAll(),
       budgets: await tx.objectStore('budgets').getAll(),
+      vocabulary: await tx.objectStore('vocabulary').getAll(),
+      recurring: await tx.objectStore('recurring').getAll(),
     };
     await tx.done;
     return createBackup(data);
   }
 
   /**
-   * Reemplaza todos los datos por los del respaldo (v1 o v2), en una sola
+   * Reemplaza todos los datos por los del respaldo (v1, v2 o v3), en una sola
    * transacción: si algo falla, no se modifica nada.
    */
   async importAll(raw: unknown): Promise<ImportSummary> {
@@ -41,6 +45,8 @@ export class BackupRepository {
       ...data.paymentMethods.map((m) => tx.objectStore('paymentMethods').put(m)),
       ...data.expenses.map((e) => tx.objectStore('expenses').put(e)),
       ...data.budgets.map((b) => tx.objectStore('budgets').put(b)),
+      ...data.vocabulary.map((t) => tx.objectStore('vocabulary').put(t)),
+      ...data.recurring.map((r) => tx.objectStore('recurring').put(r)),
     ]);
     await tx.done;
     return {
@@ -49,6 +55,8 @@ export class BackupRepository {
       accounts: data.accounts.length,
       paymentMethods: data.paymentMethods.length,
       budgets: data.budgets.length,
+      vocabulary: data.vocabulary.length,
+      recurring: data.recurring.length,
     };
   }
 }

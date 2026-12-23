@@ -10,6 +10,8 @@ import { CategoriesScreen } from '../ui/screens/CategoriesScreen';
 import { ExpensesScreen } from '../ui/screens/ExpensesScreen';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { MoreScreen } from '../ui/screens/MoreScreen';
+import { RecurringScreen } from '../ui/screens/RecurringScreen';
+import { VocabularyScreen } from '../ui/screens/VocabularyScreen';
 import { useApp } from './AppContext';
 import { replacePath, ROUTES, useHashRoute, type Route } from './router';
 
@@ -24,6 +26,10 @@ function Screen({ route }: { route: Route }) {
       return <MoreScreen />;
     case ROUTES.budgets:
       return <BudgetsScreen />;
+    case ROUTES.recurring:
+      return <RecurringScreen />;
+    case ROUTES.vocabulary:
+      return <VocabularyScreen />;
     case ROUTES.categories:
       return <CategoriesScreen />;
     case ROUTES.accounts:

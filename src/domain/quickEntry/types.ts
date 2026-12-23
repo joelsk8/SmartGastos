@@ -1,4 +1,4 @@
-import type { Catalogs, ID, ISODate, TimeOfDay } from '../types';
+import type { Catalogs, ID, ISODate, TimeOfDay, VocabularyTerm } from '../types';
 
 /** Campos de un gasto que el intérprete puede completar. */
 export interface QuickEntryFields {
@@ -55,6 +55,8 @@ export interface QuickEntryResult extends QuickEntryFields {
 export interface QuickEntryContext extends Catalogs {
   /** Fecha de referencia para expresiones relativas ("ayer"). */
   now: Date;
+  /** Palabras enseñadas por el usuario; tienen prioridad sobre el vocabulario incluido. */
+  vocabulary?: readonly VocabularyTerm[];
 }
 
 /**

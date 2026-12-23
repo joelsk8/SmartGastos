@@ -9,7 +9,7 @@ const budget = (overrides: Record<string, unknown> = {}) => ({
 });
 
 function validBackup() {
-  return JSON.parse(JSON.stringify(createBackup({ ...seedCatalogs(), expenses: [makeExpense(), makeExpense({ subcategoryId: null })], budgets: [] })));
+  return JSON.parse(JSON.stringify(createBackup({ ...seedCatalogs(), expenses: [makeExpense(), makeExpense({ subcategoryId: null })], budgets: [], vocabulary: [], recurring: [] })));
 }
 
 describe('parseBackup', () => {
@@ -54,7 +54,7 @@ describe('respaldos v2 (presupuestos y método por defecto)', () => {
     const backup = validBackup();
     backup.data.budgets = [budget(), budget({ id: 'b2', categoryId: null, period: 'year' })];
     const parsed = parseBackup(backup);
-    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.schemaVersion).toBe(3);
     expect(parsed.data.budgets).toHaveLength(2);
     expect(parsed.data.accounts.find((a) => a.id === 'acc-nequi')?.defaultPaymentMethodId).toBe('pm-pago-movil');
   });
@@ -87,5 +87,66 @@ describe('respaldos v2 (presupuestos y método por defecto)', () => {
     const parsed = parseBackup(v1);
     expect(parsed.data.budgets).toEqual([]);
     expect(parsed.data.accounts.every((a) => a.defaultPaymentMethodId === null)).toBe(true);
+  });
+});
+
+describe('respaldos v3 (vocabulario y recurrentes)', () => {
+  const vocab = (overrides: Record<string, unknown> = {}) => ({
+    id: 'v1', term: 'Onces', normalized: 'cualquier-cosa', categoryId: 'cat-alimentacion', subcategoryId: null, createdAt: NOW, updatedAt: NOW, ...overrides,
+  });
+  const recurring = (overrides: Record<string, unknown> = {}) => ({
+    id: 'r1', description: 'Arriendo', amount: 1200000, categoryId: 'cat-hogar', subcategoryId: null, accountId: 'acc-bancolombia',
+    paymentMethodId: 'pm-transferencia', frequency: 'month', nextDate: '2027-01-05', anchorDay: 5, active: true, createdAt: NOW, updatedAt: NOW, ...overrides,
+  });
+
+  it('importa vocabulario (recalculando la clave), recurrentes y el origen de los gastos', () => {
+    const backup = validBackup();
+    backup.data.vocabulary = [vocab()];
+    backup.data.recurring = [recurring({ anchorDay: undefined })];
+    backup.data.expenses[0].recurringId = 'r1';
+    const parsed = parseBackup(backup);
+    expect(parsed.data.vocabulary[0]?.normalized).toBe('onces');
+    expect(parsed.data.recurring[0]?.anchorDay).toBe(5);
+    expect(parsed.data.expenses[0]?.recurringId).toBe('r1');
+    expect(parsed.data.expenses[1]?.recurringId).toBeUndefined();
+  });
+
+  it('rechaza vocabulario duplicado, en conflicto o con referencias inválidas', () => {
+    const duplicated = validBackup();
+    duplicated.data.vocabulary = [vocab(), vocab({ id: 'v2', term: 'ONCES' })];
+    expect(() => parseBackup(duplicated)).toThrow(/Ya existe/);
+
+    const conflict = validBackup();
+    conflict.data.vocabulary = [vocab({ term: 'nequi' })];
+    expect(() => parseBackup(conflict)).toThrow(/cuenta Nequi/);
+
+    const badCategory = validBackup();
+    badCategory.data.vocabulary = [vocab({ categoryId: 'nope' })];
+    expect(() => parseBackup(badCategory)).toThrow(/término/);
+  });
+
+  it('rechaza recurrentes inválidos', () => {
+    for (const bad of [{ frequency: 'daily' }, { nextDate: '2027-02-30' }, { accountId: 'nope' }, { amount: -5 }]) {
+      const backup = validBackup();
+      backup.data.recurring = [recurring(bad)];
+      expect(() => parseBackup(backup)).toThrow(/recurrente/);
+    }
+  });
+
+  it('acepta respaldos v2 (sin vocabulario ni recurrentes)', () => {
+    const v2 = validBackup();
+    v2.schemaVersion = 2;
+    delete v2.data.vocabulary;
+    delete v2.data.recurring;
+    const parsed = parseBackup(v2);
+    expect(parsed.data.vocabulary).toEqual([]);
+    expect(parsed.data.recurring).toEqual([]);
+    expect(parsed.schemaVersion).toBe(3);
+  });
+
+  it('rechaza respaldos de una versión futura', () => {
+    const future = validBackup();
+    future.schemaVersion = 4;
+    expect(() => parseBackup(future)).toThrow(/versión no soportada/);
   });
 });

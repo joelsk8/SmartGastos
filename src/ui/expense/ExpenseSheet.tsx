@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp, type ExpenseFormRequest } from '../../app/AppContext';
 import { useExpenseActions } from '../../app/useExpenseActions';
 import { errorMessage, ValidationError, type FieldErrors } from '../../domain/errors';
 import { quickEntryParser, type QuickEntryField } from '../../domain/quickEntry';
 import { LIMITS } from '../../domain/validation';
+import { normalizeTerm, suggestVocabulary } from '../../domain/vocabulary';
 import { AmountField } from '../components/AmountField';
 import { ChipGroup } from '../components/ChipGroup';
 import { Icon } from '../components/Icon';
@@ -15,6 +16,7 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
   const { data, closeExpenseForm, openExpenseForm, notify } = useApp();
   const { saveExpense, deleteExpense } = useExpenseActions();
   const editing = request.expense;
+  const recurringSource = editing?.recurringId ? data.recurring.find((r) => r.id === editing.recurringId) : undefined;
   const parse = (text: string) => quickEntryParser.parse(text, { ...data, now: new Date() });
 
   const freshState = () => initialFormState(null, data, data.lastUsed);
@@ -27,6 +29,7 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
+  const errorIds = { description: useId(), date: useId(), time: useId(), note: useId() };
   const preview = useMemo(() => (quickText.trim() ? parse(quickText) : null), [quickText, data]);
 
   useEffect(() => {
@@ -59,7 +62,12 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
     if (saving) return;
     setSaving(true);
     try {
-      await saveExpense(toExpenseInput(form), editing);
+      // Si el registro rápido no acertó la categoría y el usuario la corrigió, se ofrece recordarlo.
+      const learn =
+        !editing && preview && normalizeTerm(form.description) === normalizeTerm(preview.description ?? '')
+          ? suggestVocabulary(preview, { categoryId: form.categoryId, subcategoryId: form.subcategoryId }, data, data.vocabulary)
+          : null;
+      await saveExpense(toExpenseInput(form), editing, { learn });
       if (another) {
         setForm(freshState());
         setQuickText('');
@@ -154,6 +162,15 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
         </div>
       )}
 
+      {editing?.recurringId && (
+        <p className="origin-note" data-testid="recurring-origin">
+          <Icon name="repeat" size={16} />
+          <span>
+            Generado desde el gasto recurrente{recurringSource ? ` “${recurringSource.description}”` : ' (ya eliminado)'}.
+          </span>
+        </p>
+      )}
+
       <form id="expense-form" className="form" onSubmit={(e) => void submit(e, false)} noValidate>
         <AmountField ref={amountRef} label="Valor" value={form.amount} onChange={(v) => set('amount', v)} error={errors.amount} />
 
@@ -167,9 +184,15 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
             placeholder="¿En qué gastaste?"
             onChange={(e) => set('description', e.target.value)}
             aria-invalid={Boolean(errors.description)}
+            aria-describedby={errors.description ? errorIds.description : undefined}
             autoComplete="off"
+            enterKeyHint="next"
           />
-          {errors.description && <span className="field-error">{errors.description}</span>}
+          {errors.description && (
+            <span id={errorIds.description} className="field-error">
+              {errors.description}
+            </span>
+          )}
         </label>
 
         <ChipGroup
@@ -219,13 +242,13 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
         <div className="field-row">
           <label className="field">
             <span className="field-label">Fecha</span>
-            <input name="date" type="date" value={form.date} onChange={(e) => set('date', e.target.value)} aria-invalid={Boolean(errors.date)} />
-            {errors.date && <span className="field-error">{errors.date}</span>}
+            <input name="date" type="date" value={form.date} onChange={(e) => set('date', e.target.value)} aria-invalid={Boolean(errors.date)} aria-describedby={errors.date ? errorIds.date : undefined} />
+            {errors.date && <span id={errorIds.date} className="field-error">{errors.date}</span>}
           </label>
           <label className="field">
             <span className="field-label">Hora</span>
-            <input name="time" type="time" value={form.time} onChange={(e) => set('time', e.target.value)} aria-invalid={Boolean(errors.time)} />
-            {errors.time && <span className="field-error">{errors.time}</span>}
+            <input name="time" type="time" value={form.time} onChange={(e) => set('time', e.target.value)} aria-invalid={Boolean(errors.time)} aria-describedby={errors.time ? errorIds.time : undefined} />
+            {errors.time && <span id={errorIds.time} className="field-error">{errors.time}</span>}
           </label>
         </div>
 
@@ -238,8 +261,9 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
             maxLength={LIMITS.noteMax}
             onChange={(e) => set('note', e.target.value)}
             aria-invalid={Boolean(errors.note)}
+            aria-describedby={errors.note ? errorIds.note : undefined}
           />
-          {errors.note && <span className="field-error">{errors.note}</span>}
+          {errors.note && <span id={errorIds.note} className="field-error">{errors.note}</span>}
         </label>
       </form>
     </Sheet>

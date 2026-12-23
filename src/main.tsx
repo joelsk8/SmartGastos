@@ -22,10 +22,13 @@ async function bootstrap() {
     );
   } catch (error) {
     root.render(
-      <div className="fatal">
+      <div className="fatal" role="alert">
         <h1>No se pudo abrir SmartGastos</h1>
         <p>{errorMessage(error)}</p>
         <p>Verifica que el navegador permita el almacenamiento local (IndexedDB) y que no estés en modo privado.</p>
+        <button type="button" className="button button-primary" onClick={() => window.location.reload()}>
+          Reintentar
+        </button>
       </div>,
     );
   }

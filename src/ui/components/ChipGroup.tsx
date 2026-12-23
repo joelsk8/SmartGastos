@@ -1,3 +1,6 @@
+import { useId } from 'react';
+import { readableTextOn } from './color';
+
 export interface ChipOption {
   id: string;
   label: string;
@@ -16,8 +19,9 @@ interface ChipGroupProps {
 
 /** Grupo de selección única con chips táctiles (más rápido que un select en móvil). */
 export function ChipGroup({ label, options, value, onChange, layout = 'wrap', error }: ChipGroupProps) {
+  const errorId = useId();
   return (
-    <fieldset className="field">
+    <fieldset className="field" aria-describedby={error ? errorId : undefined}>
       <legend className="field-label">{label}</legend>
       <div className={`chips chips-${layout}`} role="radiogroup" aria-label={label}>
         {options.map((o) => {
@@ -29,7 +33,7 @@ export function ChipGroup({ label, options, value, onChange, layout = 'wrap', er
               role="radio"
               aria-checked={selected}
               className={`chip${selected ? ' selected' : ''}`}
-              style={selected && o.color ? { background: o.color, borderColor: o.color } : undefined}
+              style={selected && o.color ? { background: o.color, borderColor: o.color, color: readableTextOn(o.color) } : undefined}
               onClick={() => onChange(o.id)}
             >
               {o.icon && <span aria-hidden="true">{o.icon}</span>}
@@ -38,7 +42,11 @@ export function ChipGroup({ label, options, value, onChange, layout = 'wrap', er
           );
         })}
       </div>
-      {error && <p className="field-error">{error}</p>}
+      {error && (
+        <p id={errorId} className="field-error" role="alert">
+          {error}
+        </p>
+      )}
     </fieldset>
   );
 }

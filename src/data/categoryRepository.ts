@@ -5,6 +5,7 @@ import { isValidColor, validateCatalogName } from '../domain/validation';
 import { sortCatalog } from './catalogRepository';
 import type { AppDB } from './db';
 import { abortWith } from './tx';
+import { countRecurringUsage } from './usage';
 
 export interface CategoryInput {
   name: string;
@@ -70,14 +71,18 @@ export class CategoryRepository {
     return this.save({ ...current, archived });
   }
 
-  usageCount(id: string): Promise<number> {
-    return this.db.countFromIndex('expenses', 'by-category', id);
+  /** Gastos y gastos recurrentes que la usan. */
+  async usageCount(id: string): Promise<number> {
+    const [expenses, recurring] = await Promise.all([this.db.countFromIndex('expenses', 'by-category', id), this.db.getAll('recurring')]);
+    return expenses + countRecurringUsage(recurring, 'categoryId', id);
   }
 
-  /** Elimina la categoría (si no tiene gastos) junto con sus presupuestos. */
+  /** Elimina la categoría (si no tiene gastos ni recurrentes) junto con sus presupuestos y términos del vocabulario. */
   async remove(id: string): Promise<void> {
-    const tx = this.db.transaction(['categories', 'expenses', 'budgets'], 'readwrite');
-    const usage = await tx.objectStore('expenses').index('by-category').count(id);
+    const tx = this.db.transaction(['categories', 'expenses', 'budgets', 'recurring', 'vocabulary'], 'readwrite');
+    const usage =
+      (await tx.objectStore('expenses').index('by-category').count(id)) +
+      countRecurringUsage(await tx.objectStore('recurring').getAll(), 'categoryId', id);
     if (usage > 0) return abortWith(tx, new InUseError(usage));
     const all = await tx.objectStore('categories').getAll();
     if (!all.some((c) => c.id === id)) return abortWith(tx, new NotFoundError('Categoría'));
@@ -87,6 +92,8 @@ export class CategoryRepository {
     await tx.objectStore('categories').delete(id);
     const budgets = tx.objectStore('budgets');
     for (const key of await budgets.index('by-category').getAllKeys(id)) await budgets.delete(key);
+    const vocabulary = tx.objectStore('vocabulary');
+    for (const key of await vocabulary.index('by-category').getAllKeys(id)) await vocabulary.delete(key);
     await tx.done;
   }
 
@@ -121,13 +128,16 @@ export class CategoryRepository {
     });
   }
 
-  subcategoryUsageCount(subId: string): Promise<number> {
-    return this.db.countFromIndex('expenses', 'by-subcategory', subId);
+  async subcategoryUsageCount(subId: string): Promise<number> {
+    const [expenses, recurring] = await Promise.all([this.db.countFromIndex('expenses', 'by-subcategory', subId), this.db.getAll('recurring')]);
+    return expenses + countRecurringUsage(recurring, 'subcategoryId', subId);
   }
 
   async removeSubcategory(categoryId: string, subId: string): Promise<void> {
-    const tx = this.db.transaction(['categories', 'expenses'], 'readwrite');
-    const usage = await tx.objectStore('expenses').index('by-subcategory').count(subId);
+    const tx = this.db.transaction(['categories', 'expenses', 'recurring', 'vocabulary'], 'readwrite');
+    const usage =
+      (await tx.objectStore('expenses').index('by-subcategory').count(subId)) +
+      countRecurringUsage(await tx.objectStore('recurring').getAll(), 'subcategoryId', subId);
     if (usage > 0) return abortWith(tx, new InUseError(usage));
     const category = await tx.objectStore('categories').get(categoryId);
     if (!category || !category.subcategories.some((s) => s.id === subId)) {
@@ -138,6 +148,11 @@ export class CategoryRepository {
       subcategories: category.subcategories.filter((s) => s.id !== subId),
       updatedAt: new Date().toISOString(),
     });
+    // Los términos que apuntaban a la subcategoría quedan asociados solo a la categoría.
+    const vocabulary = tx.objectStore('vocabulary');
+    for (const term of await vocabulary.index('by-category').getAll(categoryId)) {
+      if (term.subcategoryId === subId) await vocabulary.put({ ...term, subcategoryId: null, updatedAt: new Date().toISOString() });
+    }
     await tx.done;
   }
 

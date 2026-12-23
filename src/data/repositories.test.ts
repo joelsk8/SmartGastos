@@ -172,14 +172,14 @@ describe('BackupRepository', () => {
     await repos.accounts.create({ name: 'Nu', icon: '💳', defaultPaymentMethodId: 'pm-tarjeta-credito' });
     await repos.budgets.create({ categoryId: 'cat-alimentacion', amount: 500000, period: 'month', active: true });
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
-    expect(backup.schemaVersion).toBe(2);
+    expect(backup.schemaVersion).toBe(3);
 
     await repos.expenses.create(expenseInput({ description: 'Posterior' }));
     await repos.categories.create({ name: 'Temporal', icon: '', color: '#000000' });
     await repos.budgets.create({ categoryId: null, amount: 1, period: 'week', active: true });
 
     const summary = await repos.backup.importAll(backup);
-    expect(summary).toEqual({ expenses: 1, categories: 13, accounts: 8, paymentMethods: 7, budgets: 1 });
+    expect(summary).toEqual({ expenses: 1, categories: 13, accounts: 8, paymentMethods: 7, budgets: 1, vocabulary: 0, recurring: 0 });
     expect((await repos.expenses.list()).map((e) => e.description)).toEqual(['Respaldado']);
     expect((await repos.categories.list()).some((c) => c.name === 'Temporal')).toBe(false);
     expect((await repos.budgets.list()).map((b) => b.categoryId)).toEqual(['cat-alimentacion']);
@@ -292,5 +292,188 @@ describe('migración v1 → v2', () => {
     expect(accounts.find((a) => a.id === 'acc-nequi')?.defaultPaymentMethodId).toBe('pm-pago-movil');
     expect(accounts.find((a) => a.id === 'custom')?.defaultPaymentMethodId).toBeNull();
     migrated.close();
+  });
+});
+
+describe('VocabularyRepository', () => {
+  const input = { term: 'Guandolo', categoryId: 'cat-alimentacion', subcategoryId: 'cat-alimentacion--cafe-y-snacks' };
+
+  it('crea, lista, edita y elimina; persiste al reabrir', async () => {
+    const created = await repos.vocabulary.create(input);
+    expect(created).toMatchObject({ term: 'Guandolo', normalized: 'guandolo' });
+    await reopen();
+    const updated = await repos.vocabulary.update(created.id, { ...input, term: 'guandolo frío', subcategoryId: null });
+    expect(updated).toMatchObject({ normalized: 'guandolo frio', subcategoryId: null, createdAt: created.createdAt });
+    expect(await repos.vocabulary.list()).toHaveLength(1);
+    await repos.vocabulary.remove(created.id);
+    expect(await repos.vocabulary.list()).toEqual([]);
+  });
+
+  it('impide duplicados y conflictos con cuentas', async () => {
+    await repos.vocabulary.create(input);
+    await expect(repos.vocabulary.create({ ...input, term: 'GUANDOLO' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(repos.vocabulary.create({ ...input, term: 'Nequi' })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('el índice único bloquea duplicados aunque se salte la validación', async () => {
+    await repos.vocabulary.create(input);
+    const now = new Date().toISOString();
+    await expect(
+      db.add('vocabulary', { id: 'x', term: 'guandolo', normalized: 'guandolo', categoryId: 'cat-otros', subcategoryId: null, createdAt: now, updatedAt: now }),
+    ).rejects.toThrow();
+  });
+
+  it('al eliminar la categoría se eliminan sus términos; al eliminar la subcategoría quedan en la categoría', async () => {
+    const sub = await repos.categories.addSubcategory('cat-mascotas', 'Juguetes');
+    await repos.vocabulary.create({ term: 'pelota', categoryId: 'cat-mascotas', subcategoryId: sub.id });
+    await repos.vocabulary.create({ term: 'arena', categoryId: 'cat-mascotas', subcategoryId: null });
+    await repos.vocabulary.create(input);
+    await repos.categories.removeSubcategory('cat-mascotas', sub.id);
+    expect((await repos.vocabulary.list()).find((t) => t.term === 'pelota')?.subcategoryId).toBeNull();
+    await repos.categories.remove('cat-mascotas');
+    expect((await repos.vocabulary.list()).map((t) => t.term)).toEqual(['Guandolo']);
+  });
+});
+
+describe('RecurringRepository', () => {
+  const input = {
+    description: ' Arriendo ',
+    amount: 1_200_000,
+    categoryId: 'cat-hogar',
+    subcategoryId: null,
+    accountId: 'acc-bancolombia',
+    paymentMethodId: 'pm-transferencia',
+    frequency: 'month' as const,
+    nextDate: '2026-01-31',
+    active: true,
+  };
+
+  it('crea, edita, activa/desactiva y elimina', async () => {
+    const created = await repos.recurring.create(input);
+    expect(created).toMatchObject({ description: 'Arriendo', anchorDay: 31 });
+    const updated = await repos.recurring.update(created.id, { ...input, amount: 1_300_000 });
+    expect(updated).toMatchObject({ amount: 1_300_000, anchorDay: 31 });
+    expect((await repos.recurring.setActive(created.id, false)).active).toBe(false);
+    await reopen();
+    expect((await repos.recurring.get(created.id)).active).toBe(false);
+    await repos.recurring.remove(created.id);
+    expect(await repos.recurring.list()).toEqual([]);
+    await expect(repos.recurring.create({ ...input, amount: 0 })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('registra la ocurrencia con su fecha, la marca y avanza respetando el día 31', async () => {
+    const r = await repos.recurring.create(input);
+    const first = await repos.recurring.register(r.id, '2026-01-31', '09:00');
+    expect(first).toMatchObject({ date: '2026-01-31', time: '09:00', amount: 1_200_000, recurringId: r.id, description: 'Arriendo' });
+    expect((await repos.recurring.get(r.id)).nextDate).toBe('2026-02-28');
+    await repos.recurring.register(r.id, '2026-02-28');
+    expect((await repos.recurring.get(r.id)).nextDate).toBe('2026-03-31');
+    expect(await db.countFromIndex('expenses', 'by-recurring', r.id)).toBe(2);
+  });
+
+  it('no duplica: registrar dos veces la misma fecha (o a la vez) solo crea un gasto', async () => {
+    const r = await repos.recurring.create(input);
+    const results = await Promise.allSettled([repos.recurring.register(r.id, '2026-01-31'), repos.recurring.register(r.id, '2026-01-31')]);
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    await expect(repos.recurring.register(r.id, '2026-01-31')).rejects.toThrow(/ya fue registrado/);
+    expect(await repos.expenses.count()).toBe(1);
+  });
+
+  it('omitir avanza sin crear gasto; los desactivados no se registran', async () => {
+    const r = await repos.recurring.create(input);
+    await repos.recurring.skip(r.id, '2026-01-31');
+    expect((await repos.recurring.get(r.id)).nextDate).toBe('2026-02-28');
+    await expect(repos.recurring.skip(r.id, '2026-01-31')).rejects.toBeInstanceOf(DomainError);
+    await repos.recurring.setActive(r.id, false);
+    await expect(repos.recurring.register(r.id, '2026-02-28')).rejects.toThrow(/desactivado/);
+    expect(await repos.expenses.count()).toBe(0);
+  });
+
+  it('editar o restaurar un gasto generado conserva su origen', async () => {
+    const r = await repos.recurring.create(input);
+    const expense = await repos.recurring.register(r.id, '2026-01-31');
+    const edited = await repos.expenses.update(expense.id, { ...expenseInput(), description: 'Arriendo enero' });
+    expect(edited.recurringId).toBe(r.id);
+    await repos.expenses.remove(expense.id);
+    await repos.expenses.restore(edited);
+    expect((await repos.expenses.get(expense.id)).recurringId).toBe(r.id);
+  });
+
+  it('un recurrente cuenta como uso: la cuenta y la categoría no se eliminan (se archivan)', async () => {
+    const account = await repos.accounts.create({ name: 'Nu', icon: '💳' });
+    await repos.recurring.create({ ...input, accountId: account.id, categoryId: 'cat-mascotas' });
+    expect(await repos.accounts.usageCount(account.id)).toBe(1);
+    await expect(repos.accounts.remove(account.id)).rejects.toBeInstanceOf(InUseError);
+    expect(await repos.categories.usageCount('cat-mascotas')).toBe(1);
+    await expect(repos.categories.remove('cat-mascotas')).rejects.toBeInstanceOf(InUseError);
+  });
+});
+
+describe('respaldo con datos v3', () => {
+  it('exporta e importa vocabulario, recurrentes y el origen de los gastos', async () => {
+    await repos.vocabulary.create({ term: 'guandolo', categoryId: 'cat-alimentacion', subcategoryId: null });
+    const r = await repos.recurring.create({
+      description: 'Netflix', amount: 38900, categoryId: 'cat-suscripciones', subcategoryId: null, accountId: 'acc-tarjeta-credito',
+      paymentMethodId: 'pm-tarjeta-credito', frequency: 'month', nextDate: '2026-12-15', active: true,
+    });
+    const generated = await repos.recurring.register(r.id, '2026-12-15');
+    const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
+
+    await repos.vocabulary.remove((await repos.vocabulary.list())[0]!.id);
+    await repos.recurring.remove(r.id);
+    const summary = await repos.backup.importAll(backup);
+    expect(summary).toMatchObject({ vocabulary: 1, recurring: 1, expenses: 1 });
+    await reopen();
+    expect((await repos.vocabulary.list())[0]?.term).toBe('guandolo');
+    expect((await repos.recurring.get(r.id)).nextDate).toBe('2027-01-15');
+    expect((await repos.expenses.get(generated.id)).recurringId).toBe(r.id);
+  });
+});
+
+describe('migración v2 → v3', () => {
+  it('conserva gastos, presupuestos y configuración sin duplicar; agrega los almacenes nuevos', async () => {
+    const name = `v2-${n}`;
+    // Base de datos tal como la dejaba la Fase 2 (versión 2).
+    const v2 = await openDB(name, 2, {
+      upgrade(database) {
+        const expenses = database.createObjectStore('expenses', { keyPath: 'id' });
+        for (const [index, path] of [['by-date', 'date'], ['by-category', 'categoryId'], ['by-subcategory', 'subcategoryId'], ['by-account', 'accountId'], ['by-payment-method', 'paymentMethodId']] as const) {
+          expenses.createIndex(index, path);
+        }
+        database.createObjectStore('categories', { keyPath: 'id' });
+        database.createObjectStore('accounts', { keyPath: 'id' });
+        database.createObjectStore('paymentMethods', { keyPath: 'id' });
+        database.createObjectStore('meta');
+        database.createObjectStore('budgets', { keyPath: 'id' }).createIndex('by-category', 'categoryId');
+      },
+    });
+    const now = '2026-01-01T00:00:00.000Z';
+    for (const c of seedCategories(now)) await v2.put('categories', c);
+    for (const m of seedPaymentMethods(now)) await v2.put('paymentMethods', m);
+    for (const a of seedAccounts(now)) await v2.put('accounts', a);
+    for (let i = 0; i < 50; i++) await v2.put('expenses', { id: `old-${i}`, ...expenseInput({ amount: 1000 + i }), createdAt: now, updatedAt: now });
+    await v2.put('budgets', { id: 'b1', categoryId: null, amount: 900000, period: 'month', active: true, createdAt: now, updatedAt: now });
+    await v2.put('meta', { accountId: 'acc-nequi', paymentMethodId: 'pm-pago-movil' }, 'lastUsed');
+    v2.close();
+
+    const migrated = await openAppDB(name);
+    expect(migrated.version).toBe(3);
+    const r = createRepositories(migrated);
+    const expenses = await r.expenses.list();
+    expect(expenses).toHaveLength(50);
+    expect(expenses.reduce((s, e) => s + e.amount, 0)).toBe(50 * 1000 + (49 * 50) / 2);
+    expect(expenses.every((e) => e.recurringId === undefined)).toBe(true);
+    expect(await r.budgets.list()).toHaveLength(1);
+    expect(await r.settings.getLastUsed()).toEqual({ accountId: 'acc-nequi', paymentMethodId: 'pm-pago-movil' });
+    expect(await r.vocabulary.list()).toEqual([]);
+    expect(await r.recurring.list()).toEqual([]);
+    expect(await r.categories.list()).toHaveLength(13);
+    migrated.close();
+
+    // Reabrir no vuelve a migrar ni duplica nada.
+    const again = await openAppDB(name);
+    expect(await again.count('expenses')).toBe(50);
+    expect(await again.count('categories')).toBe(13);
+    again.close();
   });
 });

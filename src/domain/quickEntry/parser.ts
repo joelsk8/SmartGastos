@@ -1,7 +1,8 @@
 import { addDays, capitalize, toISODate } from '../dates';
 import { formatCOP, parseAmount } from '../money';
 import { editDistance, normalizeText } from '../text';
-import type { Account, CatalogEntry, Category } from '../types';
+import type { Account, CatalogEntry, Category, VocabularyTerm } from '../types';
+import { phraseWords } from '../vocabulary';
 import {
   ACCOUNT_KEYWORDS,
   CATEGORY_KEYWORDS,
@@ -24,7 +25,8 @@ type EntityField = 'account' | 'paymentMethod' | 'category';
 
 interface Phrase {
   words: string[];
-  alias: boolean;
+  /** Puntaje de una coincidencia exacta con esta frase. */
+  score: number;
 }
 
 interface Entity {
@@ -50,6 +52,8 @@ interface Token {
 }
 
 const SCORE = {
+  /** Vocabulario enseñado por el usuario: siempre gana. */
+  user: 5,
   aliasExact: 4,
   nameExact: 3,
   fuzzyPenalty: 1.5,
@@ -62,13 +66,6 @@ function compareCandidates(a: { positions: number[]; score: number }, b: { posit
 }
 
 const MULTIPLIER_WORDS = new Set(['k', 'mil', 'millon', 'millones']);
-
-function phraseWords(text: string): string[] {
-  return normalizeText(text)
-    .replace(/[^\p{L}\p{N} ]/gu, ' ')
-    .split(' ')
-    .filter((w) => w && !STOPWORDS.has(w));
-}
 
 /** Compara una palabra escrita con una palabra conocida: exacta (o plural) o aproximada. */
 function compareWord(token: string, word: string): 'exact' | 'fuzzy' | null {
@@ -92,13 +89,22 @@ function catalogEntities(field: 'account' | 'paymentMethod', items: readonly Cat
     label: item.name,
     patch: field === 'account' ? { accountId: item.id } : { paymentMethodId: item.id },
     phrases: [
-      { words: phraseWords(item.name), alias: false },
-      ...(keywords[item.id] ?? []).map((k) => ({ words: phraseWords(k), alias: true })),
+      { words: phraseWords(item.name), score: SCORE.nameExact },
+      ...(keywords[item.id] ?? []).map((k) => ({ words: phraseWords(k), score: SCORE.aliasExact })),
     ],
   }));
 }
 
-function categoryEntities(categories: readonly Category[]): Entity[] {
+function categoryEntities(categories: readonly Category[], vocabulary: readonly VocabularyTerm[]): Entity[] {
+  // Términos del usuario: van a la subcategoría si sigue activa; si no, a la categoría.
+  const userPhrases = new Map<string, Phrase[]>();
+  for (const t of vocabulary) {
+    const category = categories.find((c) => c.id === t.categoryId && !c.archived);
+    if (!category) continue;
+    const sub = category.subcategories.find((s) => s.id === t.subcategoryId && !s.archived);
+    const target = sub?.id ?? category.id;
+    userPhrases.set(target, [...(userPhrases.get(target) ?? []), { words: t.normalized.split(' ').filter(Boolean), score: SCORE.user }]);
+  }
   const entities: Entity[] = [];
   for (const c of activeEntries(categories)) {
     entities.push({
@@ -107,8 +113,9 @@ function categoryEntities(categories: readonly Category[]): Entity[] {
       label: c.name,
       patch: { categoryId: c.id, subcategoryId: null },
       phrases: [
-        { words: phraseWords(c.name), alias: false },
-        ...(CATEGORY_KEYWORDS[c.id] ?? []).map((k) => ({ words: phraseWords(k), alias: true })),
+        { words: phraseWords(c.name), score: SCORE.nameExact },
+        ...(CATEGORY_KEYWORDS[c.id] ?? []).map((k) => ({ words: phraseWords(k), score: SCORE.aliasExact })),
+        ...(userPhrases.get(c.id) ?? []),
       ],
     });
     for (const s of c.subcategories.filter((sub) => !sub.archived)) {
@@ -118,8 +125,9 @@ function categoryEntities(categories: readonly Category[]): Entity[] {
         label: `${c.name} › ${s.name}`,
         patch: { categoryId: c.id, subcategoryId: s.id },
         phrases: [
-          { words: phraseWords(s.name), alias: false },
-          ...(SUBCATEGORY_KEYWORDS[s.id] ?? []).map((k) => ({ words: phraseWords(k), alias: true })),
+          { words: phraseWords(s.name), score: SCORE.nameExact },
+          ...(SUBCATEGORY_KEYWORDS[s.id] ?? []).map((k) => ({ words: phraseWords(k), score: SCORE.aliasExact })),
+          ...(userPhrases.get(s.id) ?? []),
         ],
       });
     }
@@ -131,6 +139,7 @@ function categoryEntities(categories: readonly Category[]): Entity[] {
  * Intérprete de registro rápido. Reconoce:
  * - valor: `18000`, `18.000`, `$18.000`, `18k`, `18 mil`, `1,5m`;
  * - fecha relativa: `hoy`, `ayer`, `anteayer`;
+ * - palabras enseñadas por el usuario (vocabulario personal), con prioridad;
  * - cuenta, método, categoría y subcategoría por nombre o por palabras
  *   habituales ("uber" → Taxi y apps), sin importar mayúsculas, tildes,
  *   plurales ni un error de tipeo;
@@ -183,7 +192,7 @@ export class SmartQuickEntryParser implements QuickEntryParser {
       }
     }
 
-    const categoryPick = this.resolve(tokens, categoryEntities(context.categories), used, result);
+    const categoryPick = this.resolve(tokens, categoryEntities(context.categories, context.vocabulary ?? []), used, result);
     if (categoryPick) {
       this.apply(categoryPick, tokens, result);
       for (const p of categoryPick.positions) used.add(p);
@@ -284,8 +293,7 @@ export class SmartQuickEntryParser implements QuickEntryParser {
             if (cmp === 'fuzzy') exact = false;
           }
           if (fits) {
-            const base = phrase.alias ? SCORE.aliasExact : SCORE.nameExact;
-            consider({ entity, positions, score: exact ? base : base - SCORE.fuzzyPenalty, certain: exact });
+            consider({ entity, positions, score: exact ? phrase.score : phrase.score - SCORE.fuzzyPenalty, certain: exact });
           } else if (k >= 2) {
             // Nombre parcial: "tarjeta" → Tarjeta débito / Tarjeta crédito.
             for (const position of content) {

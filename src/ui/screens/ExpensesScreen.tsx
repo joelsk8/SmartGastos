@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../../app/AppContext';
-import { formatDayHeader, formatRange, isValidISODate, PERIOD_LABELS, resolvePeriod, type PeriodPreset } from '../../domain/dates';
+import { formatDayHeader, formatRange, isValidISODate, PERIOD_LABELS, resolvePeriod, todayISO, type PeriodPreset } from '../../domain/dates';
+import { CsvExportSheet } from '../components/CsvExportSheet';
 import { EMPTY_FILTER, filterExpenses, groupByDate, isFilterActive, SORT_LABELS, sortExpenses, type ExpenseFilter, type SortKey } from '../../domain/filters';
 import { formatCOP } from '../../domain/money';
 import { ExpenseRow } from '../components/ExpenseRow';
@@ -30,6 +31,7 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
   const [customRange, setCustomRange] = useState<DateRange>(initial.range ?? { start: today, end: today });
   const [sort, setSort] = useState<SortKey>('date-desc');
   const [showFilters, setShowFilters] = useState(Boolean(initial.range || initial.filter.categoryId));
+  const [exporting, setExporting] = useState(false);
 
   const effectiveFilter = useMemo<ExpenseFilter>(
     () => ({
@@ -156,10 +158,31 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
         </div>
       )}
 
-      <p className="results-summary" data-testid="results-summary">
-        {results.length} {results.length === 1 ? 'gasto' : 'gastos'} · {formatCOP(total)}
-        {effectiveFilter.range && <span className="muted"> · {formatRange(effectiveFilter.range)}</span>}
-      </p>
+      <div className="results-bar">
+        <p className="results-summary" data-testid="results-summary" aria-live="polite">
+          {results.length} {results.length === 1 ? 'gasto' : 'gastos'} · {formatCOP(total)}
+          {effectiveFilter.range && <span className="muted"> · {formatRange(effectiveFilter.range)}</span>}
+        </p>
+        {results.length > 0 && (
+          <button type="button" className="button button-secondary button-small" onClick={() => setExporting(true)}>
+            <Icon name="file" size={16} /> CSV
+            <span className="sr-only"> (exportar gastos filtrados)</span>
+          </button>
+        )}
+      </div>
+
+      {exporting && (
+        <CsvExportSheet
+          expenses={results}
+          scope={
+            active
+              ? `Gastos con los filtros actuales${effectiveFilter.range ? ` · ${formatRange(effectiveFilter.range)}` : ''}`
+              : 'Todos los gastos'
+          }
+          fileName={`smartgastos-gastos-${effectiveFilter.range ? `${effectiveFilter.range.start}_${effectiveFilter.range.end}` : todayISO()}.csv`}
+          onClose={() => setExporting(false)}
+        />
+      )}
 
       {results.length === 0 ? (
         <EmptyState icon={active ? '🔍' : '🧾'} title={active ? 'Sin resultados' : 'Aún no tienes gastos'}>

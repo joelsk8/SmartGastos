@@ -4,6 +4,8 @@ import { useBreakdownRows, useBudgetStatuses, usePeriodAnalysis } from '../../ap
 import { useLookups } from '../../app/useLookups';
 import { formatRange, formatShortDate } from '../../domain/dates';
 import { formatCOP } from '../../domain/money';
+import { pendingRecurring } from '../../domain/recurring';
+import { RecurringItem } from '../recurring/RecurringItem';
 import { BudgetCard } from '../budgets/BudgetCard';
 import { BreakdownList, DeltaBadge, EvolutionChart } from '../components/Charts';
 import { ExpenseRow } from '../components/ExpenseRow';
@@ -40,6 +42,7 @@ export function HomeScreen() {
             </button>
           </EmptyState>
         </Card>
+        <PendingRecurringCard />
         <BudgetTeaser hasBudgets={data.budgets.length > 0} />
       </div>
     );
@@ -112,6 +115,8 @@ export function HomeScreen() {
         </div>
       )}
 
+      <PendingRecurringCard />
+
       {budgets.length > 0 ? (
         <Card title="Presupuestos" action={<a href={`#${ROUTES.budgets}`} className="link">Gestionar</a>}>
           <div className="budget-list">
@@ -160,6 +165,30 @@ function HomeHeader() {
         Smart<span>Gastos</span>
       </h1>
     </header>
+  );
+}
+
+/** Recurrentes vencidos o de los próximos 7 días, con acciones para registrarlos u omitirlos. */
+function PendingRecurringCard() {
+  const { data, today } = useApp();
+  const pending = pendingRecurring(data.recurring, today);
+  if (pending.length === 0) return null;
+  const due = pending.filter((s) => s.state !== 'upcoming').length;
+  return (
+    <Card
+      title={due > 0 ? `Pagos recurrentes pendientes (${due})` : 'Próximos pagos recurrentes'}
+      action={
+        <a href={`#${ROUTES.recurring}`} className="link">
+          Gestionar
+        </a>
+      }
+    >
+      <ul className="expense-list" data-testid="pending-recurring">
+        {pending.map((s) => (
+          <RecurringItem key={s.recurring.id} status={s} />
+        ))}
+      </ul>
+    </Card>
   );
 }
 

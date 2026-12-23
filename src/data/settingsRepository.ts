@@ -1,3 +1,4 @@
+import type { CsvSeparator } from '../domain/csv';
 import type { ID } from '../domain/types';
 import type { AppDB } from './db';
 
@@ -8,6 +9,7 @@ export interface LastUsed {
 }
 
 const LAST_USED_KEY = 'lastUsed';
+const CSV_SEPARATOR_KEY = 'csvSeparator';
 
 export class SettingsRepository {
   constructor(private readonly db: AppDB) {}
@@ -19,5 +21,14 @@ export class SettingsRepository {
 
   async setLastUsed(value: LastUsed): Promise<void> {
     await this.db.put('meta', value, LAST_USED_KEY);
+  }
+
+  /** Separador preferido para exportar CSV (por defecto ;, el de Excel en español). */
+  async getCsvSeparator(): Promise<CsvSeparator> {
+    return (await this.db.get('meta', CSV_SEPARATOR_KEY)) === ',' ? ',' : ';';
+  }
+
+  async setCsvSeparator(value: CsvSeparator): Promise<void> {
+    await this.db.put('meta', value, CSV_SEPARATOR_KEY);
   }
 }

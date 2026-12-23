@@ -2,24 +2,28 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import type { Repositories } from '../data';
 import type { LastUsed } from '../data/settingsRepository';
 import { resolvePeriod, todayISO, type Period } from '../domain/dates';
-import type { Budget, Catalogs, DateRange, Expense, ISODate } from '../domain/types';
+import type { Budget, Catalogs, DateRange, Expense, ISODate, RecurringExpense, VocabularyTerm } from '../domain/types';
 
 export interface AppData extends Catalogs {
   expenses: Expense[];
   budgets: Budget[];
+  vocabulary: VocabularyTerm[];
+  recurring: RecurringExpense[];
   lastUsed: LastUsed;
 }
 
 export async function loadAppData(repos: Repositories): Promise<AppData> {
-  const [expenses, categories, accounts, paymentMethods, budgets, lastUsed] = await Promise.all([
+  const [expenses, categories, accounts, paymentMethods, budgets, vocabulary, recurring, lastUsed] = await Promise.all([
     repos.expenses.list(),
     repos.categories.list(),
     repos.accounts.list(),
     repos.paymentMethods.list(),
     repos.budgets.list(),
+    repos.vocabulary.list(),
+    repos.recurring.list(),
     repos.settings.getLastUsed(),
   ]);
-  return { expenses, categories, accounts, paymentMethods, budgets, lastUsed };
+  return { expenses, categories, accounts, paymentMethods, budgets, vocabulary, recurring, lastUsed };
 }
 
 export interface ExpenseFormRequest {

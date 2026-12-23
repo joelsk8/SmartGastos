@@ -1,9 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
 import { SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
-import type { Account, Budget, Category, Expense, PaymentMethod } from '../domain/types';
+import type { Account, Budget, Category, Expense, PaymentMethod, RecurringExpense, VocabularyTerm } from '../domain/types';
 
 export const DB_NAME = 'smartgastos';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export interface SmartGastosSchema extends DBSchema {
   expenses: {
@@ -15,6 +15,8 @@ export interface SmartGastosSchema extends DBSchema {
       'by-subcategory': string;
       'by-account': string;
       'by-payment-method': string;
+      /** v3: gastos generados por un recurrente (los manuales no tienen el campo y no se indexan). */
+      'by-recurring': string;
     };
   };
   categories: { key: string; value: Category };
@@ -22,6 +24,10 @@ export interface SmartGastosSchema extends DBSchema {
   paymentMethods: { key: string; value: PaymentMethod };
   /** v2: presupuestos por categoría (o general) y período. */
   budgets: { key: string; value: Budget; indexes: { 'by-category': string } };
+  /** v3: vocabulario personal del registro rápido; la clave normalizada es única. */
+  vocabulary: { key: string; value: VocabularyTerm; indexes: { 'by-term': string; 'by-category': string } };
+  /** v3: gastos recurrentes. */
+  recurring: { key: string; value: RecurringExpense };
   /** Preferencias y metadatos clave/valor. */
   meta: { key: string; value: unknown };
 }
@@ -63,14 +69,39 @@ async function migrateV2(db: AppDB, tx: UpgradeTx) {
 }
 
 /**
+ * v3: vocabulario personal, gastos recurrentes e índice de origen en los gastos.
+ * Solo agrega almacenes e índices: no reescribe ni mueve registros existentes,
+ * así que no puede perder ni duplicar gastos. (IndexedDB no permite volver a
+ * una versión anterior; para regresar a una versión previa de la app se usa
+ * el respaldo JSON, que conserva todos los datos.)
+ */
+function migrateV3(db: AppDB, tx: UpgradeTx) {
+  const vocabulary = db.createObjectStore('vocabulary', { keyPath: 'id' });
+  vocabulary.createIndex('by-term', 'normalized', { unique: true });
+  vocabulary.createIndex('by-category', 'categoryId');
+  db.createObjectStore('recurring', { keyPath: 'id' });
+  tx.objectStore('expenses').createIndex('by-recurring', 'recurringId');
+}
+
+/**
  * Abre la base de datos local. Cada versión nueva agrega su función de
  * migración y se encadena aquí sin modificar las anteriores.
  */
 export function openAppDB(name: string = DB_NAME): Promise<AppDB> {
-  return openDB<SmartGastosSchema>(name, DB_VERSION, {
+  const opened = openDB<SmartGastosSchema>(name, DB_VERSION, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) migrateV1(db, tx);
       if (oldVersion < 2) await migrateV2(db, tx);
+      if (oldVersion < 3) migrateV3(db, tx);
+    },
+    // Otra pestaña (o una versión nueva tras actualizar la PWA) necesita migrar:
+    // se cierra esta conexión para no bloquearla y se recarga con el código nuevo.
+    blocking() {
+      void opened.then((db) => {
+        db.close();
+        if (typeof window !== 'undefined' && name === DB_NAME) window.location.reload();
+      });
     },
   });
+  return opened;
 }

@@ -16,38 +16,39 @@ export function BudgetCard({ status, compact = false, onClick }: { status: Budge
 
   const body = (
     <>
-      <div className="budget-head">
+      <span className="budget-head">
         <span className="budget-name">
           <span aria-hidden="true">{icon}</span> {name}
           <span className="budget-period">{BUDGET_PERIOD_LABELS[status.budget.period]}</span>
         </span>
         <span className={`budget-pct level-${status.level}`}>{pct}%</span>
-      </div>
+      </span>
       <ProgressBar ratio={status.ratio} level={status.level} label={`${name}: ${pct}% usado`} />
-      <div className="budget-meta">
+      <span className="budget-meta">
         <span>
           {formatCOP(status.spent)} de {formatCOP(status.budget.amount)}
         </span>
         <span className={`level-${status.level}`}>
           {status.remaining >= 0 ? `Quedan ${formatCOP(status.remaining)}` : `Excedido ${formatCOP(-status.remaining)}`}
         </span>
-      </div>
+      </span>
       {!compact && (
-        <div className="budget-foot">
+        <span className="budget-foot">
           <span className={`budget-badge level-${status.level}`}>{LEVEL_TEXT[status.level]}</span>
           <span>
             {formatRange(status.range)} · {status.daysLeft === 0 ? 'último día' : `${status.daysLeft} días restantes`}
           </span>
-        </div>
+        </span>
       )}
       {projectedOver && (
-        <p className="budget-projection">⚠️ A este ritmo cerrarás en {formatCOP(status.projected)}</p>
+        <span className="budget-projection">⚠️ A este ritmo cerrarás en {formatCOP(status.projected)}</span>
       )}
     </>
   );
 
   return onClick ? (
-    <button type="button" className={`budget-card level-border-${status.level}`} onClick={onClick} aria-label={`Editar presupuesto ${name}`}>
+    <button type="button" className={`budget-card level-border-${status.level}`} onClick={onClick}>
+      <span className="sr-only">Editar presupuesto </span>
       {body}
     </button>
   ) : (

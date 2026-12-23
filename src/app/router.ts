@@ -6,6 +6,8 @@ export const ROUTES = {
   analysis: '/analisis',
   more: '/mas',
   budgets: '/mas/presupuestos',
+  recurring: '/mas/recurrentes',
+  vocabulary: '/mas/vocabulario',
   categories: '/mas/categorias',
   accounts: '/mas/cuentas',
   paymentMethods: '/mas/metodos',

@@ -1,11 +1,29 @@
 import { validateBudget } from './budgets';
+import { anchorDayOf, RECURRING_FREQUENCIES, validateRecurring } from './recurring';
 import { DomainError } from './errors';
 import { isValidColor, validateExpense } from './validation';
-import type { Account, Budget, BudgetPeriod, Catalogs, Category, CatalogEntry, Expense, PaymentMethod } from './types';
+import { isValidISODate } from './dates';
+import type {
+  Account,
+  Budget,
+  BudgetPeriod,
+  Catalogs,
+  Category,
+  CatalogEntry,
+  Expense,
+  PaymentMethod,
+  RecurringExpense,
+  RecurringFrequency,
+  VocabularyTerm,
+} from './types';
+import { normalizeTerm, validateVocabulary } from './vocabulary';
 
 export const BACKUP_APP = 'SmartGastos';
-/** v1: Fase 1. v2: presupuestos y método por defecto de las cuentas. */
-export const BACKUP_SCHEMA_VERSION = 2;
+/**
+ * v1: Fase 1. v2: presupuestos y método por defecto de las cuentas.
+ * v3: vocabulario personal, gastos recurrentes y origen recurrente del gasto.
+ */
+export const BACKUP_SCHEMA_VERSION = 3;
 
 export interface BackupData {
   categories: Category[];
@@ -13,6 +31,8 @@ export interface BackupData {
   paymentMethods: PaymentMethod[];
   expenses: Expense[];
   budgets: Budget[];
+  vocabulary: VocabularyTerm[];
+  recurring: RecurringExpense[];
 }
 
 export interface BackupFile {
@@ -119,7 +139,52 @@ function parseExpense(raw: unknown): Expense {
     accountId: raw.accountId as string,
     paymentMethodId: raw.paymentMethodId as string,
     note: raw.note as string,
+    ...(isString(raw.recurringId) && raw.recurringId ? { recurringId: raw.recurringId } : {}),
     ...parseAudit(raw, `el gasto ${raw.id}`),
+  };
+}
+
+function parseVocabularyTerm(raw: unknown): VocabularyTerm {
+  if (!isObject(raw) || !isString(raw.id) || !isString(raw.term) || !isString(raw.categoryId)) fail('término de vocabulario inválido');
+  if (raw.subcategoryId !== null && raw.subcategoryId !== undefined && !isString(raw.subcategoryId)) {
+    fail(`subcategoría inválida en el término "${raw.term}"`);
+  }
+  return {
+    id: raw.id,
+    term: raw.term.trim(),
+    // La clave se recalcula: no se confía en la del archivo.
+    normalized: normalizeTerm(raw.term),
+    categoryId: raw.categoryId,
+    subcategoryId: (raw.subcategoryId as string | null | undefined) ?? null,
+    ...parseAudit(raw, `el término "${raw.term}"`),
+  };
+}
+
+function parseRecurring(raw: unknown): RecurringExpense {
+  if (!isObject(raw) || !isString(raw.id)) fail('gasto recurrente sin id');
+  const fields = ['description', 'categoryId', 'accountId', 'paymentMethodId', 'frequency', 'nextDate'] as const;
+  for (const f of fields) if (!isString(raw[f])) fail(`campo "${f}" inválido en el recurrente ${raw.id}`);
+  if (typeof raw.amount !== 'number') fail(`valor inválido en el recurrente ${raw.id}`);
+  if (raw.subcategoryId !== null && raw.subcategoryId !== undefined && !isString(raw.subcategoryId)) {
+    fail(`subcategoría inválida en el recurrente ${raw.id}`);
+  }
+  const nextDate = raw.nextDate as string;
+  if (!isValidISODate(nextDate)) fail(`fecha inválida en el recurrente ${raw.id}`);
+  if (!RECURRING_FREQUENCIES.includes(raw.frequency as RecurringFrequency)) fail(`frecuencia inválida en el recurrente ${raw.id}`);
+  const anchor = raw.anchorDay;
+  return {
+    id: raw.id,
+    description: raw.description as string,
+    amount: raw.amount,
+    categoryId: raw.categoryId as string,
+    subcategoryId: (raw.subcategoryId as string | null | undefined) ?? null,
+    accountId: raw.accountId as string,
+    paymentMethodId: raw.paymentMethodId as string,
+    frequency: raw.frequency as RecurringFrequency,
+    nextDate,
+    anchorDay: typeof anchor === 'number' && Number.isInteger(anchor) && anchor >= 1 && anchor <= 31 ? anchor : anchorDayOf(nextDate),
+    active: raw.active !== false,
+    ...parseAudit(raw, `el recurrente ${raw.id}`),
   };
 }
 
@@ -162,10 +227,27 @@ export function parseBackup(input: unknown): BackupFile {
     if (first) fail(`presupuesto ${b.id}: ${first}`);
   });
 
+  // Los respaldos v1 y v2 no tienen vocabulario ni recurrentes.
+  const vocabulary = input.schemaVersion >= 3 ? requireArray(data, 'vocabulary').map(parseVocabularyTerm) : [];
+  checkUniqueIds(vocabulary, 'vocabulario');
+  vocabulary.forEach((t, i) => {
+    // El propio término se pasa como original para aceptar categorías archivadas.
+    const errors = validateVocabulary(t, catalogs, [...vocabulary.slice(0, i), t], t.id);
+    const first = Object.values(errors)[0];
+    if (first) fail(`término "${t.term}": ${first}`);
+  });
+
+  const recurring = input.schemaVersion >= 3 ? requireArray(data, 'recurring').map(parseRecurring) : [];
+  checkUniqueIds(recurring, 'recurrentes');
+  for (const r of recurring) {
+    const first = Object.values(validateRecurring(r, catalogs, r))[0];
+    if (first) fail(`recurrente "${r.description || r.id}": ${first}`);
+  }
+
   return {
     app: BACKUP_APP,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: isString(input.exportedAt) ? input.exportedAt : '',
-    data: { ...catalogs, expenses, budgets },
+    data: { ...catalogs, expenses, budgets, vocabulary, recurring },
   };
 }
