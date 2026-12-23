@@ -1,0 +1,108 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { ValidationError, errorMessage, type FieldErrors } from '../../domain/errors';
+import { LIMITS } from '../../domain/validation';
+import { useApp } from '../../app/AppContext';
+
+export interface EntryValues {
+  name: string;
+  icon: string;
+  color: string;
+}
+
+export const CATEGORY_COLORS = [
+  '#f97316', '#3b82f6', '#8b5cf6', '#ec4899', '#eab308', '#ef4444',
+  '#14b8a6', '#a855f7', '#06b6d4', '#6366f1', '#64748b', '#84cc16', '#94a3b8', '#0f766e',
+];
+
+interface EntryFormProps {
+  id: string;
+  initial: EntryValues;
+  icons: string[];
+  showColor?: boolean;
+  onSubmit(values: EntryValues): Promise<void>;
+  children?: ReactNode;
+}
+
+/** Formulario de nombre, ícono y (opcional) color para elementos de catálogo. */
+export function EntryForm({ id, initial, icons, showColor = false, onSubmit, children }: EntryFormProps) {
+  const { notify } = useApp();
+  const [values, setValues] = useState(initial);
+  const [errors, setErrors] = useState<FieldErrors>({});
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    try {
+      await onSubmit(values);
+      setErrors({});
+    } catch (error) {
+      if (error instanceof ValidationError) setErrors(error.errors);
+      else notify(errorMessage(error), 'error');
+    }
+  };
+
+  return (
+    <form id={id} className="form" onSubmit={submit} noValidate>
+      <label className="field">
+        <span className="field-label">Nombre</span>
+        <input
+          name="name"
+          type="text"
+          value={values.name}
+          maxLength={LIMITS.nameMax}
+          autoComplete="off"
+          onChange={(e) => setValues((v) => ({ ...v, name: e.target.value }))}
+          aria-invalid={Boolean(errors.name)}
+        />
+        {errors.name && <span className="field-error">{errors.name}</span>}
+      </label>
+
+      <fieldset className="field">
+        <legend className="field-label">Ícono</legend>
+        <div className="icon-picker">
+          {icons.map((icon) => (
+            <button
+              key={icon}
+              type="button"
+              className={`icon-option${values.icon === icon ? ' selected' : ''}`}
+              aria-pressed={values.icon === icon}
+              aria-label={`Ícono ${icon}`}
+              onClick={() => setValues((v) => ({ ...v, icon }))}
+            >
+              {icon}
+            </button>
+          ))}
+          <input
+            className="icon-custom"
+            type="text"
+            aria-label="Ícono personalizado"
+            value={icons.includes(values.icon) ? '' : values.icon}
+            placeholder="Otro"
+            maxLength={4}
+            onChange={(e) => setValues((v) => ({ ...v, icon: e.target.value }))}
+          />
+        </div>
+      </fieldset>
+
+      {showColor && (
+        <fieldset className="field">
+          <legend className="field-label">Color</legend>
+          <div className="color-picker">
+            {CATEGORY_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                className={`color-option${values.color === color ? ' selected' : ''}`}
+                style={{ background: color }}
+                aria-pressed={values.color === color}
+                aria-label={`Color ${color}`}
+                onClick={() => setValues((v) => ({ ...v, color }))}
+              />
+            ))}
+          </div>
+          {errors.color && <span className="field-error">{errors.color}</span>}
+        </fieldset>
+      )}
+      {children}
+    </form>
+  );
+}

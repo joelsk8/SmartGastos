@@ -1,0 +1,165 @@
+import { useMemo, useState } from 'react';
+import { useApp } from '../../app/AppContext';
+import { formatDayHeader, PERIOD_LABELS, resolvePeriod, type PeriodPreset } from '../../domain/dates';
+import { EMPTY_FILTER, filterExpenses, groupByDate, isFilterActive, SORT_LABELS, sortExpenses, type ExpenseFilter, type SortKey } from '../../domain/filters';
+import { formatCOP } from '../../domain/money';
+import { ExpenseRow } from '../components/ExpenseRow';
+import { EmptyState } from '../components/Feedback';
+import { Icon } from '../components/Icon';
+import { ScreenHeader } from '../components/ScreenHeader';
+
+type RangeOption = 'all' | Exclude<PeriodPreset, 'custom'>;
+const RANGE_OPTIONS: RangeOption[] = ['all', 'today', 'week', 'month', 'lastMonth', 'year'];
+
+export function ExpensesScreen() {
+  const { data, today } = useApp();
+  const [filter, setFilter] = useState<ExpenseFilter>(EMPTY_FILTER);
+  const [rangeOption, setRangeOption] = useState<RangeOption>('all');
+  const [sort, setSort] = useState<SortKey>('date-desc');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const effectiveFilter = useMemo<ExpenseFilter>(
+    () => ({ ...filter, range: rangeOption === 'all' ? null : resolvePeriod({ preset: rangeOption }) }),
+    [filter, rangeOption, today],
+  );
+  const results = useMemo(
+    () => sortExpenses(filterExpenses(data.expenses, effectiveFilter, data), sort),
+    [data, effectiveFilter, sort],
+  );
+  const total = results.reduce((sum, e) => sum + e.amount, 0);
+  const byDate = sort.startsWith('date');
+  const active = isFilterActive(effectiveFilter);
+  const activeCount = [filter.categoryId, filter.accountId, filter.paymentMethodId, rangeOption !== 'all'].filter(Boolean).length;
+
+  const update = (patch: Partial<ExpenseFilter>) => setFilter((f) => ({ ...f, ...patch }));
+  const clear = () => {
+    setFilter(EMPTY_FILTER);
+    setRangeOption('all');
+  };
+
+  return (
+    <div className="screen">
+      <ScreenHeader title="Gastos" />
+
+      <div className="search-row">
+        <label className="search-box">
+          <Icon name="search" size={18} />
+          <input
+            type="search"
+            placeholder="Buscar gastos"
+            aria-label="Buscar gastos"
+            value={filter.query}
+            onChange={(e) => update({ query: e.target.value })}
+          />
+        </label>
+        <button
+          type="button"
+          className={`icon-button bordered${showFilters || activeCount ? ' active' : ''}`}
+          aria-label="Filtros"
+          aria-expanded={showFilters}
+          onClick={() => setShowFilters((v) => !v)}
+        >
+          <Icon name="filter" />
+          {activeCount > 0 && <span className="badge">{activeCount}</span>}
+        </button>
+      </div>
+
+      {showFilters && (
+        <div className="filters card">
+          <label className="field">
+            <span className="field-label">Período</span>
+            <select value={rangeOption} onChange={(e) => setRangeOption(e.target.value as RangeOption)}>
+              {RANGE_OPTIONS.map((o) => (
+                <option key={o} value={o}>
+                  {o === 'all' ? 'Todo' : PERIOD_LABELS[o]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Categoría</span>
+            <select value={filter.categoryId ?? ''} onChange={(e) => update({ categoryId: e.target.value || null })}>
+              <option value="">Todas</option>
+              {data.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.icon} {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Cuenta</span>
+            <select value={filter.accountId ?? ''} onChange={(e) => update({ accountId: e.target.value || null })}>
+              <option value="">Todas</option>
+              {data.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Método de pago</span>
+            <select value={filter.paymentMethodId ?? ''} onChange={(e) => update({ paymentMethodId: e.target.value || null })}>
+              <option value="">Todos</option>
+              {data.paymentMethods.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Ordenar por</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Ordenar por">
+              {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                <option key={k} value={k}>
+                  {SORT_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {active && (
+            <button type="button" className="button button-secondary" onClick={clear}>
+              Limpiar filtros
+            </button>
+          )}
+        </div>
+      )}
+
+      <p className="results-summary" data-testid="results-summary">
+        {results.length} {results.length === 1 ? 'gasto' : 'gastos'} · {formatCOP(total)}
+      </p>
+
+      {results.length === 0 ? (
+        <EmptyState icon={active ? '🔍' : '🧾'} title={active ? 'Sin resultados' : 'Aún no tienes gastos'}>
+          {active && (
+            <button type="button" className="button button-secondary" onClick={clear}>
+              Limpiar filtros
+            </button>
+          )}
+        </EmptyState>
+      ) : byDate ? (
+        groupByDate(results).map((g) => (
+          <section key={g.date} className="day-group">
+            <h2 className="day-header">
+              <span>{formatDayHeader(g.date, today)}</span>
+              <span>{formatCOP(g.total)}</span>
+            </h2>
+            <ul className="expense-list card">
+              {g.items.map((e) => (
+                <ExpenseRow key={e.id} expense={e} />
+              ))}
+            </ul>
+          </section>
+        ))
+      ) : (
+        <ul className="expense-list card">
+          {results.map((e) => (
+            <ExpenseRow key={e.id} expense={e} showDate />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

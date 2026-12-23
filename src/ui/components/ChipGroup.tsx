@@ -1,0 +1,44 @@
+export interface ChipOption {
+  id: string;
+  label: string;
+  icon?: string;
+  color?: string;
+}
+
+interface ChipGroupProps {
+  label: string;
+  options: ChipOption[];
+  value: string | null;
+  onChange(id: string): void;
+  layout?: 'wrap' | 'scroll' | 'grid';
+  error?: string;
+}
+
+/** Grupo de selección única con chips táctiles (más rápido que un select en móvil). */
+export function ChipGroup({ label, options, value, onChange, layout = 'wrap', error }: ChipGroupProps) {
+  return (
+    <fieldset className="field">
+      <legend className="field-label">{label}</legend>
+      <div className={`chips chips-${layout}`} role="radiogroup" aria-label={label}>
+        {options.map((o) => {
+          const selected = o.id === value;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={`chip${selected ? ' selected' : ''}`}
+              style={selected && o.color ? { background: o.color, borderColor: o.color } : undefined}
+              onClick={() => onChange(o.id)}
+            >
+              {o.icon && <span aria-hidden="true">{o.icon}</span>}
+              <span>{o.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {error && <p className="field-error">{error}</p>}
+    </fieldset>
+  );
+}

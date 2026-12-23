@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react';
+import { useApp } from '../../app/AppContext';
+import { ROUTES } from '../../app/router';
+import { Icon, type IconName } from '../components/Icon';
+import { Card, ScreenHeader } from '../components/ScreenHeader';
+
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+/** Guarda el evento de instalación aunque llegue antes de abrir esta pantalla. */
+let deferredPrompt: InstallPromptEvent | null = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredPrompt = event as InstallPromptEvent;
+});
+
+const LINKS: Array<{ path: string; label: string; icon: IconName; detail: (counts: Record<string, number>) => string }> = [
+  { path: ROUTES.categories, label: 'Categorías', icon: 'tag', detail: (c) => `${c.categories} activas` },
+  { path: ROUTES.accounts, label: 'Cuentas', icon: 'wallet', detail: (c) => `${c.accounts} activas` },
+  { path: ROUTES.paymentMethods, label: 'Métodos de pago', icon: 'card', detail: (c) => `${c.paymentMethods} activos` },
+  { path: ROUTES.backup, label: 'Respaldo de datos', icon: 'database', detail: () => 'Exportar o importar JSON' },
+];
+
+export function MoreScreen() {
+  const { data } = useApp();
+  const [canInstall, setCanInstall] = useState(Boolean(deferredPrompt));
+
+  useEffect(() => {
+    const onPrompt = () => setCanInstall(true);
+    const onInstalled = () => setCanInstall(false);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const counts = {
+    categories: data.categories.filter((c) => !c.archived).length,
+    accounts: data.accounts.filter((a) => !a.archived).length,
+    paymentMethods: data.paymentMethods.filter((m) => !m.archived).length,
+  };
+
+  const install = async () => {
+    if (!deferredPrompt) return;
+    await deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    setCanInstall(false);
+  };
+
+  return (
+    <div className="screen">
+      <ScreenHeader title="Más" />
+      <Card>
+        <ul className="entry-list">
+          {LINKS.map((link) => (
+            <li key={link.path}>
+              <a href={`#${link.path}`} className="entry-row">
+                <span className="entry-icon" aria-hidden="true">
+                  <Icon name={link.icon} />
+                </span>
+                <span className="entry-main">
+                  <span className="entry-name">{link.label}</span>
+                  <span className="entry-detail">{link.detail(counts)}</span>
+                </span>
+                <Icon name="chevronRight" size={18} className="entry-chevron" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {canInstall && (
+        <button type="button" className="button button-primary button-block" onClick={install}>
+          <Icon name="download" size={18} /> Instalar SmartGastos
+        </button>
+      )}
+
+      <p className="about">
+        SmartGastos v{__APP_VERSION__} · Tus datos se guardan solo en este dispositivo y funcionan sin conexión.
+        Haz respaldos periódicos.
+      </p>
+    </div>
+  );
+}
