@@ -99,7 +99,7 @@ test.describe('formulario', () => {
 
 test.describe('presupuestos', () => {
   test('crear, alertar, desactivar, persistir y eliminar', async ({ page }) => {
-    await openApp(page, '/#/mas/presupuestos');
+    await openApp(page, './#/mas/presupuestos');
     await expect(page.getByText('Aún no tienes presupuestos')).toBeVisible();
     await page.getByRole('button', { name: 'Nuevo' }).click();
     const sheet = page.getByRole('dialog', { name: 'Nuevo presupuesto' });
@@ -133,7 +133,7 @@ test.describe('presupuestos', () => {
     await expect(page.getByText(/Presupuesto mensual de Alimentación superado/)).toBeVisible();
 
     // Desactivar y comprobar persistencia.
-    await page.goto('/#/mas/presupuestos');
+    await page.goto('./#/mas/presupuestos');
     await page.getByRole('button', { name: 'Editar presupuesto Alimentación' }).click();
     await page.getByRole('dialog', { name: 'Editar presupuesto' }).getByText('Activo', { exact: true }).click();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -190,7 +190,7 @@ test.describe('dashboard y análisis', () => {
 
 test.describe('cuentas y respaldo', () => {
   test('editar el método por defecto de una cuenta', async ({ page }) => {
-    await openApp(page, '/#/mas/cuentas');
+    await openApp(page, './#/mas/cuentas');
     await page.locator('.entry-row', { hasText: 'Bancolombia' }).click();
     const sheet = page.getByRole('dialog', { name: 'Editar cuenta' });
     await sheet.getByLabel('Método de pago por defecto').selectOption({ label: '🔄 Transferencia' });
@@ -204,29 +204,29 @@ test.describe('cuentas y respaldo', () => {
   });
 
   test('el respaldo incluye los presupuestos', async ({ page }) => {
-    await openApp(page, '/#/mas/presupuestos');
+    await openApp(page, './#/mas/presupuestos');
     await page.getByRole('button', { name: 'Nuevo' }).click();
     await page.getByRole('dialog', { name: 'Nuevo presupuesto' }).locator('input[name="amount"]').fill('2000000');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.locator('.budget-card')).toContainText('Total general');
 
-    await page.goto('/#/mas/respaldo');
+    await page.goto('./#/mas/respaldo');
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Exportar JSON' }).click();
     const download = await downloadPromise;
     const path = await download.path();
 
-    await page.goto('/#/mas/presupuestos');
+    await page.goto('./#/mas/presupuestos');
     await page.getByRole('button', { name: 'Editar presupuesto Total general' }).click();
     await page.getByRole('button', { name: 'Eliminar presupuesto' }).click();
     await page.getByRole('dialog', { name: 'Eliminar presupuesto' }).getByRole('button', { name: 'Eliminar' }).click();
     await expect(page.getByText('Aún no tienes presupuestos')).toBeVisible();
 
-    await page.goto('/#/mas/respaldo');
+    await page.goto('./#/mas/respaldo');
     await page.getByTestId('import-input').setInputFiles(path);
     await page.getByRole('dialog', { name: 'Importar respaldo' }).getByRole('button', { name: 'Importar' }).click();
     await expect(page.getByText(/Importados/)).toBeVisible();
-    await page.goto('/#/mas/presupuestos');
+    await page.goto('./#/mas/presupuestos');
     await expect(page.locator('.budget-card')).toContainText('Total general');
   });
 });

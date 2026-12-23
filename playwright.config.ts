@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
+/** Misma ruta que en GitHub Pages: las pruebas verifican la app tal como se publica. */
+const BASE_PATH = '/SmartGastos/';
 
 /**
  * Pruebas E2E contra el build de producción (necesario para el service worker).
@@ -14,7 +16,7 @@ export default defineConfig({
   reporter: [['list']],
   timeout: 30_000,
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: `http://localhost:${PORT}${BASE_PATH}`,
     channel: 'chrome',
     locale: 'es-CO',
     timezoneId: 'America/Bogota',
@@ -26,7 +28,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
+    url: `http://localhost:${PORT}${BASE_PATH}`,
+    env: { BASE_PATH },
     reuseExistingServer: false,
     timeout: 120_000,
   },

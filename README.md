@@ -38,7 +38,16 @@ npm run build      # verificación de tipos + build de producción en dist/
 npm run preview    # sirve el build en http://localhost:4173 (con service worker)
 ```
 
-Para usarla en el celular, publica `dist/` en un hosting estático con **HTTPS** (GitHub Pages, Netlify, Cloudflare Pages…). Luego ábrela en Chrome (Android) o Safari (iOS) y elige **Instalar app** o **Agregar a pantalla de inicio**.
+## Publicación (GitHub Pages)
+
+La app se publica en **https://joelsk8.github.io/SmartGastos/** con el workflow `.github/workflows/deploy.yml`.
+
+- Cada push a `main` instala dependencias, ejecuta las pruebas unitarias, compila con `BASE_PATH=/<repositorio>/` y publica `dist/`.
+- Configuración única: **Settings → Pages → Source: GitHub Actions**. Para volver a publicar a mano: *Actions → Desplegar en GitHub Pages → Run workflow*.
+- `BASE_PATH` define la ruta pública (por defecto `/`). Para probar localmente como en Pages: `BASE_PATH=/SmartGastos/ npm run build && npx vite preview`.
+- La navegación usa hash (`#/gastos`), así que recargar cualquier pantalla funciona sin configurar el servidor.
+
+Para instalarla en el celular, abre la URL en Chrome (Android) o Safari (iOS) y elige **Instalar app** o **Agregar a pantalla de inicio**. Los datos son de cada dispositivo y navegador: los que tengas en `localhost` no pasan solos a la versión publicada. Para llevarlos, usa el respaldo JSON (exportar en uno, importar en el otro).
 
 ## Pruebas
 
@@ -49,7 +58,7 @@ npm run typecheck  # TypeScript estricto
 ```
 
 - **Unitarias**: dominio, intérprete, vocabulario, recurrentes, CSV, respaldos y repositorios. Incluyen las migraciones v1→v3 y v2→v3 con datos reales.
-- **E2E**: se ejecutan en móvil (Pixel 7) y escritorio. Cubren CRUD, registro rápido, vocabulario, recurrentes (sin duplicados), CSV, respaldo, persistencia tras recargar, funcionamiento offline, teclado y accesibilidad con axe.
+- **E2E**: corren contra el build de producción servido en `/SmartGastos/`, igual que en Pages, en móvil (Pixel 7) y escritorio. Cubren CRUD, registro rápido, vocabulario, recurrentes (sin duplicados), CSV, respaldo, persistencia tras recargar, funcionamiento offline, teclado y accesibilidad con axe.
 
 ## Arquitectura
 

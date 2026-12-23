@@ -10,7 +10,7 @@ export interface NewExpense {
   date?: string;
 }
 
-export async function openApp(page: Page, path = '/') {
+export async function openApp(page: Page, path = './') {
   await page.goto(path);
   await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toBeVisible();
 }

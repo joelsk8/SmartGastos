@@ -28,7 +28,7 @@ test('administrar categorías y subcategorías', async ({ page }) => {
 test('una categoría en uso se archiva en lugar de eliminarse', async ({ page }) => {
   await openApp(page);
   await addExpense(page, { amount: '15000', description: 'Concentrado', category: 'Mascotas' });
-  await page.goto('/#/mas/categorias');
+  await page.goto('./#/mas/categorias');
   await page.getByRole('button', { name: /Mascotas/ }).click();
   await page.getByRole('button', { name: 'Eliminar categoría' }).click();
   const confirm = page.getByRole('dialog', { name: 'No se puede eliminar' });
@@ -41,7 +41,7 @@ test('una categoría en uso se archiva en lugar de eliminarse', async ({ page })
 });
 
 test('administrar cuentas', async ({ page }) => {
-  await openApp(page, '/#/mas/cuentas');
+  await openApp(page, './#/mas/cuentas');
   await expect(page.locator('.entry-row')).toHaveCount(7);
   await page.getByRole('button', { name: 'Nueva' }).click();
   await page.getByRole('dialog', { name: 'Nueva cuenta' }).locator('input[name="name"]').fill('Nu');
@@ -63,7 +63,7 @@ test('administrar cuentas', async ({ page }) => {
 });
 
 test('administrar métodos de pago', async ({ page }) => {
-  await openApp(page, '/#/mas/metodos');
+  await openApp(page, './#/mas/metodos');
   await expect(page.locator('.entry-row')).toHaveCount(7);
   await page.locator('.entry-row', { hasText: 'PSE' }).click();
   const dialog = page.getByRole('dialog', { name: 'Editar método de pago' });
@@ -82,7 +82,7 @@ test('administrar métodos de pago', async ({ page }) => {
 test('exportar e importar respaldo JSON', async ({ page }) => {
   await openApp(page);
   await addExpense(page, { amount: '7000', description: 'Respaldo prueba', category: 'Otros' });
-  await page.goto('/#/mas/respaldo');
+  await page.goto('./#/mas/respaldo');
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Exportar JSON' }).click();

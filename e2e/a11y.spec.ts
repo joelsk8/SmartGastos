@@ -11,16 +11,16 @@ async function scan(page: Page, label: string) {
 }
 
 const SCREENS = [
-  ['inicio', '/#/'],
-  ['gastos', '/#/gastos'],
-  ['analisis', '/#/analisis'],
-  ['mas', '/#/mas'],
-  ['presupuestos', '/#/mas/presupuestos'],
-  ['recurrentes', '/#/mas/recurrentes'],
-  ['vocabulario', '/#/mas/vocabulario'],
-  ['categorias', '/#/mas/categorias'],
-  ['cuentas', '/#/mas/cuentas'],
-  ['respaldo', '/#/mas/respaldo'],
+  ['inicio', './#/'],
+  ['gastos', './#/gastos'],
+  ['analisis', './#/analisis'],
+  ['mas', './#/mas'],
+  ['presupuestos', './#/mas/presupuestos'],
+  ['recurrentes', './#/mas/recurrentes'],
+  ['vocabulario', './#/mas/vocabulario'],
+  ['categorias', './#/mas/categorias'],
+  ['cuentas', './#/mas/cuentas'],
+  ['respaldo', './#/mas/respaldo'],
 ] as const;
 
 test('pantallas sin infracciones de accesibilidad (modo claro y oscuro)', async ({ page }) => {
@@ -29,13 +29,13 @@ test('pantallas sin infracciones de accesibilidad (modo claro y oscuro)', async 
   // Datos para que se muestren gráficos, listas y presupuestos.
   await addExpense(page, { amount: '18000', description: 'Almuerzo', category: 'Alimentación' });
   await addExpense(page, { amount: '45000', description: 'Gasolina', category: 'Transporte' });
-  await page.goto('/#/mas/presupuestos');
+  await page.goto('./#/mas/presupuestos');
   await page.getByRole('button', { name: 'Nuevo' }).click();
   await page.getByRole('dialog', { name: 'Nuevo presupuesto' }).locator('input[name="amount"]').fill('50000');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.locator('.budget-card')).toBeVisible();
   // Un recurrente vencido (con acciones) y una palabra propia.
-  await page.goto('/#/mas/recurrentes');
+  await page.goto('./#/mas/recurrentes');
   await page.getByRole('button', { name: 'Nuevo' }).click();
   const recurring = page.getByRole('dialog', { name: 'Nuevo recurrente' });
   await recurring.getByLabel('Descripción').fill('Arriendo');
@@ -43,7 +43,7 @@ test('pantallas sin infracciones de accesibilidad (modo claro y oscuro)', async 
   await recurring.getByLabel('Próximo pago').fill(testDates().sameDayLastMonth);
   await recurring.getByLabel('Categoría', { exact: true }).selectOption('cat-hogar');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.goto('/#/mas/vocabulario');
+  await page.goto('./#/mas/vocabulario');
   await page.getByRole('button', { name: 'Nuevo' }).click();
   await page.getByRole('dialog').getByLabel('Palabra o expresión').fill('guandolo');
   await page.getByRole('dialog').getByLabel('Categoría', { exact: true }).selectOption('cat-alimentacion');
@@ -61,7 +61,7 @@ test('pantallas sin infracciones de accesibilidad (modo claro y oscuro)', async 
       violations.push(...(await scan(page, `${scheme}/${name}`)));
     }
     // Formulario de gasto abierto.
-    await page.goto('/#/');
+    await page.goto('./#/');
     await page.getByRole('button', { name: 'Agregar gasto' }).click();
     await expect(page.getByRole('dialog', { name: 'Nuevo gasto' })).toBeVisible();
     await page.getByRole('dialog').getByLabel('Entrada rápida').fill('50000 mercado tarjeta');
@@ -69,12 +69,12 @@ test('pantallas sin infracciones de accesibilidad (modo claro y oscuro)', async 
     violations.push(...(await scan(page, `${scheme}/formulario`)));
     await page.keyboard.press('Escape');
     // Formularios de recurrente y vocabulario.
-    await page.goto('/#/mas/recurrentes');
+    await page.goto('./#/mas/recurrentes');
     await page.getByRole('button', { name: 'Nuevo' }).click();
     await expect(page.getByRole('dialog', { name: 'Nuevo recurrente' })).toBeVisible();
     violations.push(...(await scan(page, `${scheme}/formulario-recurrente`)));
     await page.keyboard.press('Escape');
-    await page.goto('/#/mas/vocabulario');
+    await page.goto('./#/mas/vocabulario');
     await page.getByRole('button', { name: 'Nuevo' }).click();
     await expect(page.getByRole('dialog', { name: 'Nueva palabra' })).toBeVisible();
     violations.push(...(await scan(page, `${scheme}/formulario-vocabulario`)));

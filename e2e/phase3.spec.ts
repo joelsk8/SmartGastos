@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { addExpense, goTo, openApp, testDates } from './helpers';
 
 async function addTerm(page: Page, term: string, categoryId: string, subcategoryId?: string) {
-  await page.goto('/#/mas/vocabulario');
+  await page.goto('./#/mas/vocabulario');
   await page.getByRole('button', { name: 'Nuevo' }).click();
   const sheet = page.getByRole('dialog', { name: 'Nueva palabra' });
   await sheet.getByLabel('Palabra o expresión').fill(term);
@@ -22,7 +22,7 @@ interface RecurringData {
 }
 
 async function addRecurring(page: Page, r: RecurringData) {
-  await page.goto('/#/mas/recurrentes');
+  await page.goto('./#/mas/recurrentes');
   await page.getByRole('button', { name: 'Nuevo' }).click();
   const sheet = page.getByRole('dialog', { name: 'Nuevo recurrente' });
   await sheet.getByLabel('Descripción').fill(r.description);
@@ -42,7 +42,7 @@ const quickSave = async (page: Page, text: string) => {
 
 test.describe('vocabulario personal', () => {
   test('agregar, usar en el registro rápido, persistir, editar y eliminar', async ({ page }) => {
-    await openApp(page, '/#/mas/vocabulario');
+    await openApp(page, './#/mas/vocabulario');
     await expect(page.getByText('Aún no tienes palabras propias')).toBeVisible();
 
     // Conflicto: "nequi" ya es una cuenta.
@@ -67,7 +67,7 @@ test.describe('vocabulario personal', () => {
     await expect(page.getByRole('button', { name: /Editar Guandolo/ })).toContainText('Café y snacks · Nequi');
 
     // Persistencia tras recargar.
-    await page.goto('/#/mas/vocabulario');
+    await page.goto('./#/mas/vocabulario');
     await page.reload();
     await expect(page.getByRole('list', { name: 'Palabras propias' })).toContainText('→ Alimentación › Café y snacks');
 
@@ -108,7 +108,7 @@ test.describe('vocabulario personal', () => {
 test.describe('gastos recurrentes', () => {
   test('pendiente en Inicio, registrar sin duplicar, origen visible y persistencia', async ({ page }) => {
     const { today } = testDates();
-    await openApp(page, '/#/mas/recurrentes');
+    await openApp(page, './#/mas/recurrentes');
     await expect(page.getByText('Aún no tienes gastos recurrentes')).toBeVisible();
     await addRecurring(page, { description: 'Arriendo', amount: '1200000', categoryId: 'cat-hogar', nextDate: today });
     await expect(page.getByText('Gasto recurrente creado')).toBeVisible();
@@ -132,7 +132,7 @@ test.describe('gastos recurrentes', () => {
 
     await page.reload();
     await expect(page.getByTestId('period-count')).toHaveText('1');
-    await page.goto('/#/mas/recurrentes');
+    await page.goto('./#/mas/recurrentes');
     await expect(page.getByRole('button', { name: /Editar Arriendo/ })).toContainText('Mensual');
     await expect(page.getByRole('button', { name: /Editar Arriendo/ })).not.toContainText('Vence hoy');
   });
@@ -158,7 +158,7 @@ test.describe('gastos recurrentes', () => {
     await goTo(page, 'Inicio');
     await expect(page.getByTestId('pending-recurring')).toHaveCount(0);
 
-    await page.goto('/#/mas/recurrentes');
+    await page.goto('./#/mas/recurrentes');
     await page.getByRole('button', { name: /Editar Gimnasio/ }).click();
     await page.getByRole('button', { name: 'Eliminar recurrente' }).click();
     await page.getByRole('dialog', { name: 'Eliminar gasto recurrente' }).getByRole('button', { name: 'Eliminar' }).click();
@@ -174,7 +174,7 @@ test.describe('exportación CSV', () => {
     await addExpense(page, { amount: '45000', description: 'Gasolina', category: 'Transporte' });
     await addExpense(page, { amount: '7000', description: '=Café', category: 'Alimentación' });
 
-    await page.goto('/#/gastos?categoria=cat-alimentacion');
+    await page.goto('./#/gastos?categoria=cat-alimentacion');
     await expect(page.getByTestId('results-summary')).toContainText('2 gastos');
     await page.getByRole('button', { name: /CSV/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Exportar CSV' });
@@ -199,7 +199,7 @@ test.describe('exportación CSV', () => {
     await openApp(page);
     await addExpense(page, { amount: '18000', description: 'Almuerzo', category: 'Alimentación' });
     await addExpense(page, { amount: '45000', description: 'Gasolina', category: 'Transporte' });
-    await page.goto('/#/mas/respaldo');
+    await page.goto('./#/mas/respaldo');
     await page.getByRole('button', { name: 'Exportar CSV' }).click();
     const sheet = page.getByRole('dialog', { name: 'Exportar CSV' });
     await sheet.getByRole('radio', { name: /Coma/ }).click();
@@ -221,7 +221,7 @@ test('el respaldo JSON incluye vocabulario y recurrentes', async ({ page }) => {
   await addTerm(page, 'guandolo', 'cat-alimentacion');
   await addRecurring(page, { description: 'Internet', amount: '95000', categoryId: 'cat-hogar', nextDate: today });
 
-  await page.goto('/#/mas/respaldo');
+  await page.goto('./#/mas/respaldo');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Exportar JSON' }).click();
   const path = (await (await downloadPromise).path())!;
@@ -231,22 +231,22 @@ test('el respaldo JSON incluye vocabulario y recurrentes', async ({ page }) => {
   expect(json.data.recurring).toHaveLength(1);
 
   // Borrar ambos y restaurar.
-  await page.goto('/#/mas/vocabulario');
+  await page.goto('./#/mas/vocabulario');
   await page.getByRole('button', { name: /Editar “guandolo”/ }).click();
   await page.getByRole('button', { name: 'Eliminar palabra' }).click();
   await page.getByRole('dialog', { name: 'Eliminar palabra' }).getByRole('button', { name: 'Eliminar' }).click();
-  await page.goto('/#/mas/recurrentes');
+  await page.goto('./#/mas/recurrentes');
   await page.getByRole('button', { name: /Editar Internet/ }).click();
   await page.getByRole('button', { name: 'Eliminar recurrente' }).click();
   await page.getByRole('dialog', { name: 'Eliminar gasto recurrente' }).getByRole('button', { name: 'Eliminar' }).click();
 
-  await page.goto('/#/mas/respaldo');
+  await page.goto('./#/mas/respaldo');
   await page.getByTestId('import-input').setInputFiles(path);
   await page.getByRole('dialog', { name: 'Importar respaldo' }).getByRole('button', { name: 'Importar' }).click();
   await expect(page.getByText(/Importados/)).toBeVisible();
-  await page.goto('/#/mas/vocabulario');
+  await page.goto('./#/mas/vocabulario');
   await expect(page.getByRole('list', { name: 'Palabras propias' })).toContainText('guandolo');
-  await page.goto('/#/mas/recurrentes');
+  await page.goto('./#/mas/recurrentes');
   await expect(page.getByRole('button', { name: /Editar Internet/ })).toBeVisible();
 });
 
