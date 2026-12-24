@@ -39,6 +39,9 @@ jobs:
           # La app vive en /<repositorio>/, no en la raíz del dominio.
           BASE_PATH: /${{ github.event.repository.name }}/
 
+      # "Get Pages site failed ... Not Found" significa que Pages no está activado en el
+      # repositorio (Settings → Pages → Source: GitHub Actions). No se usa `enablement: true`:
+      # crear el sitio requiere un token con permisos de administración y GITHUB_TOKEN no los tiene.
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
