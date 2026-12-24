@@ -6,6 +6,7 @@ import { errorMessage, ValidationError, type FieldErrors } from '../../domain/er
 import { quickEntryParser } from '../../domain/quickEntry';
 import type { VocabularyTerm } from '../../domain/types';
 import { normalizeTerm, VOCABULARY_LIMITS, vocabularyTarget } from '../../domain/vocabulary';
+import { EntityIcon } from '../components/EntityIcon';
 import { EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Card, ScreenHeader } from '../components/ScreenHeader';
@@ -39,7 +40,7 @@ export function VocabularyScreen() {
 
       {data.vocabulary.length === 0 ? (
         <Card>
-          <EmptyState icon="📖" title="Aún no tienes palabras propias">
+          <EmptyState icon="book" title="Aún no tienes palabras propias">
             <p>También puedes enseñarlas desde el formulario: si corriges una categoría, te ofreceremos recordarla.</p>
             <button type="button" className="button button-primary" onClick={() => setEditing('new')}>
               Agregar palabra
@@ -64,8 +65,8 @@ export function VocabularyScreen() {
                   return (
                     <li key={t.id}>
                       <button type="button" className="entry-row" onClick={() => setEditing(t)}>
-                        <span className="entry-icon" aria-hidden="true">
-                          {category.icon}
+                        <span className="entry-icon" style={{ background: `${category.color}22`, ['--icon-color' as string]: category.color }} aria-hidden="true">
+                          <EntityIcon icon={category.icon} className="entity-icon" />
                         </span>
                         <span className="entry-main">
                           <span className="entry-name">
@@ -232,7 +233,7 @@ function VocabularySheet({ term, onClose }: { term: VocabularyTerm | null; onClo
             <option value="">Selecciona…</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.icon} {c.name}
+                {c.name}
               </option>
             ))}
           </select>

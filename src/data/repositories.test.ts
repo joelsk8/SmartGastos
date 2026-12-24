@@ -39,7 +39,7 @@ describe('datos iniciales', () => {
 
   it('crea las cuentas y métodos de pago', async () => {
     expect((await repos.accounts.list()).map((a) => a.name)).toEqual([
-      'Efectivo', 'Nequi', 'Daviplata', 'Bancolombia', 'Otro banco', 'Tarjeta débito', 'Tarjeta crédito',
+      'Efectivo', 'Nequi', 'Daviplata', 'Bancolombia', 'Nu', 'Otro banco', 'Tarjeta débito', 'Tarjeta crédito',
     ]);
     expect((await repos.paymentMethods.list()).map((m) => m.name)).toEqual([
       'Efectivo', 'Tarjeta débito', 'Tarjeta crédito', 'Transferencia', 'PSE', 'Pago móvil', 'Otro',
@@ -49,7 +49,7 @@ describe('datos iniciales', () => {
   it('no duplica los datos iniciales al reabrir', async () => {
     await reopen();
     expect(await repos.categories.list()).toHaveLength(13);
-    expect(await repos.accounts.list()).toHaveLength(7);
+    expect(await repos.accounts.list()).toHaveLength(8);
   });
 });
 
@@ -90,11 +90,11 @@ describe('ExpenseRepository', () => {
 
 describe('CatalogRepository (cuentas y métodos)', () => {
   it('crea, renombra y valida nombres duplicados', async () => {
-    const created = await repos.accounts.create({ name: 'Nu', icon: '💳' });
-    expect((await repos.accounts.list()).at(-1)?.name).toBe('Nu');
+    const created = await repos.accounts.create({ name: 'Lulo', icon: '💳' });
+    expect((await repos.accounts.list()).at(-1)?.name).toBe('Lulo');
     await expect(repos.accounts.create({ name: 'nequi', icon: '' })).rejects.toBeInstanceOf(ValidationError);
-    const renamed = await repos.accounts.update(created.id, { name: 'Nu Colombia', icon: '💜' });
-    expect(renamed).toMatchObject({ name: 'Nu Colombia', icon: '💜' });
+    const renamed = await repos.accounts.update(created.id, { name: 'Lulo Bank', icon: '💜' });
+    expect(renamed).toMatchObject({ name: 'Lulo Bank', icon: '💜' });
   });
 
   it('elimina si no está en uso y exige archivar si lo está', async () => {
@@ -169,7 +169,7 @@ describe('SettingsRepository', () => {
 describe('BackupRepository', () => {
   it('exporta e importa reemplazando todos los datos', async () => {
     await repos.expenses.create(expenseInput({ description: 'Respaldado' }));
-    await repos.accounts.create({ name: 'Nu', icon: '💳', defaultPaymentMethodId: 'pm-tarjeta-credito' });
+    await repos.accounts.create({ name: 'Lulo', icon: '💳', defaultPaymentMethodId: 'pm-tarjeta-credito' });
     await repos.budgets.create({ categoryId: 'cat-alimentacion', amount: 500000, period: 'month', active: true });
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
     expect(backup.schemaVersion).toBe(3);
@@ -179,11 +179,11 @@ describe('BackupRepository', () => {
     await repos.budgets.create({ categoryId: null, amount: 1, period: 'week', active: true });
 
     const summary = await repos.backup.importAll(backup);
-    expect(summary).toEqual({ expenses: 1, categories: 13, accounts: 8, paymentMethods: 7, budgets: 1, vocabulary: 0, recurring: 0 });
+    expect(summary).toEqual({ expenses: 1, categories: 13, accounts: 9, paymentMethods: 7, budgets: 1, vocabulary: 0, recurring: 0 });
     expect((await repos.expenses.list()).map((e) => e.description)).toEqual(['Respaldado']);
     expect((await repos.categories.list()).some((c) => c.name === 'Temporal')).toBe(false);
     expect((await repos.budgets.list()).map((b) => b.categoryId)).toEqual(['cat-alimentacion']);
-    expect((await repos.accounts.list()).find((a) => a.name === 'Nu')?.defaultPaymentMethodId).toBe('pm-tarjeta-credito');
+    expect((await repos.accounts.list()).find((a) => a.name === 'Lulo')?.defaultPaymentMethodId).toBe('pm-tarjeta-credito');
   });
 
   it('no modifica nada si el respaldo es inválido', async () => {
@@ -240,7 +240,7 @@ describe('método de pago por defecto de las cuentas', () => {
 
   it('al eliminar un método, las cuentas que lo usaban quedan sin método por defecto', async () => {
     const method = await repos.paymentMethods.create({ name: 'Bre-B', icon: '⚡' });
-    const account = await repos.accounts.create({ name: 'Nu', icon: '💳', defaultPaymentMethodId: method.id });
+    const account = await repos.accounts.create({ name: 'Lulo', icon: '💳', defaultPaymentMethodId: method.id });
     await repos.paymentMethods.remove(method.id);
     expect((await repos.accounts.get(account.id)).defaultPaymentMethodId).toBeNull();
   });
@@ -400,7 +400,7 @@ describe('RecurringRepository', () => {
   });
 
   it('un recurrente cuenta como uso: la cuenta y la categoría no se eliminan (se archivan)', async () => {
-    const account = await repos.accounts.create({ name: 'Nu', icon: '💳' });
+    const account = await repos.accounts.create({ name: 'Lulo', icon: '💳' });
     await repos.recurring.create({ ...input, accountId: account.id, categoryId: 'cat-mascotas' });
     expect(await repos.accounts.usageCount(account.id)).toBe(1);
     await expect(repos.accounts.remove(account.id)).rejects.toBeInstanceOf(InUseError);
@@ -430,7 +430,7 @@ describe('respaldo con datos v3', () => {
   });
 });
 
-describe('migración v2 → v3', () => {
+describe('migraciones v2 → v4', () => {
   it('conserva gastos, presupuestos y configuración sin duplicar; agrega los almacenes nuevos', async () => {
     const name = `v2-${n}`;
     // Base de datos tal como la dejaba la Fase 2 (versión 2).
@@ -450,14 +450,16 @@ describe('migración v2 → v3', () => {
     const now = '2026-01-01T00:00:00.000Z';
     for (const c of seedCategories(now)) await v2.put('categories', c);
     for (const m of seedPaymentMethods(now)) await v2.put('paymentMethods', m);
-    for (const a of seedAccounts(now)) await v2.put('accounts', a);
+    // Cuentas tal como las sembraba la Fase 2 (sin Nu).
+    const oldAccounts = seedAccounts(now).filter((a) => a.id !== 'acc-nu');
+    for (const a of oldAccounts) await v2.put('accounts', a);
     for (let i = 0; i < 50; i++) await v2.put('expenses', { id: `old-${i}`, ...expenseInput({ amount: 1000 + i }), createdAt: now, updatedAt: now });
     await v2.put('budgets', { id: 'b1', categoryId: null, amount: 900000, period: 'month', active: true, createdAt: now, updatedAt: now });
     await v2.put('meta', { accountId: 'acc-nequi', paymentMethodId: 'pm-pago-movil' }, 'lastUsed');
     v2.close();
 
     const migrated = await openAppDB(name);
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     const r = createRepositories(migrated);
     const expenses = await r.expenses.list();
     expect(expenses).toHaveLength(50);
@@ -468,12 +470,34 @@ describe('migración v2 → v3', () => {
     expect(await r.vocabulary.list()).toEqual([]);
     expect(await r.recurring.list()).toEqual([]);
     expect(await r.categories.list()).toHaveLength(13);
+    // v4: se agrega Nu al final, sin tocar las demás cuentas.
+    const accounts = await r.accounts.list();
+    expect(accounts).toHaveLength(oldAccounts.length + 1);
+    expect(accounts.at(-1)).toMatchObject({ id: 'acc-nu', name: 'Nu', defaultPaymentMethodId: 'pm-tarjeta-credito', archived: false });
+    for (const a of oldAccounts) expect(accounts.find((x) => x.id === a.id)).toEqual(a);
     migrated.close();
 
     // Reabrir no vuelve a migrar ni duplica nada.
     const again = await openAppDB(name);
     expect(await again.count('expenses')).toBe(50);
     expect(await again.count('categories')).toBe(13);
+    expect(await again.count('accounts')).toBe(oldAccounts.length + 1);
     again.close();
+  });
+
+  it('no duplica Nu si el usuario ya tenía una cuenta equivalente', async () => {
+    const name = `v3-${n}`;
+    const now = '2026-01-01T00:00:00.000Z';
+    const v3 = await openDB(name, 3, {
+      upgrade(database) {
+        for (const store of ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring']) database.createObjectStore(store, { keyPath: 'id' });
+        database.createObjectStore('meta');
+      },
+    });
+    await v3.put('accounts', { id: 'mine', name: 'NuBank', icon: 'wallet', archived: false, order: 0, defaultPaymentMethodId: null, createdAt: now, updatedAt: now });
+    v3.close();
+    const migrated = await openAppDB(name);
+    expect((await migrated.getAll('accounts')).map((a) => a.name)).toEqual(['NuBank']);
+    migrated.close();
   });
 });

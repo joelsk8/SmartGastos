@@ -24,7 +24,7 @@ export interface Subcategory {
 export interface Category extends Auditable {
   id: ID;
   name: string;
-  /** Emoji que representa la categoría. */
+  /** Clave del ícono (Lucide). Los datos anteriores pueden tener un emoji: la UI lo traduce. */
   icon: string;
   /** Color hexadecimal `#rrggbb` usado en gráficos. */
   color: string;

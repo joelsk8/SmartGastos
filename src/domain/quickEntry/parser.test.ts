@@ -156,3 +156,28 @@ describe('isCompleteQuickEntry', () => {
     expect(parse('   ')).toEqual({ matches: [], ambiguities: [] });
   });
 });
+
+
+describe('cuenta Nu', () => {
+  it('"18000 almuerzo NU" se interpreta completo (Nu + su método por defecto)', () => {
+    for (const text of ['18000 almuerzo NU', '18000 almuerzo nu', '18000 almuerzo Nu', 'NU 18000 almuerzo', '18000 almuerzo nubank']) {
+      const result = parse(text);
+      expect(result, text).toMatchObject({
+        amount: 18000,
+        accountId: 'acc-nu',
+        paymentMethodId: 'pm-tarjeta-credito',
+        categoryId: 'cat-alimentacion',
+        subcategoryId: 'cat-alimentacion--almuerzo',
+        description: 'Almuerzo',
+      });
+      expect(isCompleteQuickEntry(result), text).toBe(true);
+    }
+  });
+
+  it('el método explícito tiene prioridad y palabras parecidas no se confunden con Nu', () => {
+    expect(parse('18000 almuerzo nu transferencia')).toMatchObject({ accountId: 'acc-nu', paymentMethodId: 'pm-transferencia' });
+    expect(parse('45000 zapatos nuevos').accountId).toBeUndefined();
+    expect(parse('9000 nueve panes').accountId).toBeUndefined();
+    expect(parse('12000 menu del dia').accountId).toBeUndefined();
+  });
+});

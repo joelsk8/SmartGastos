@@ -6,11 +6,10 @@ import { LIMITS } from '../../domain/validation';
 import { CATEGORY_COLORS, EntryForm } from '../catalog/EntryForm';
 import { EntryRow } from '../catalog/EntryRow';
 import { useCatalogActions } from '../catalog/useCatalogActions';
+import { CATEGORY_ICON_KEYS } from '../components/EntityIcon';
 import { Icon } from '../components/Icon';
 import { Card, ScreenHeader } from '../components/ScreenHeader';
 import { Sheet } from '../components/Sheet';
-
-const CATEGORY_ICONS = ['🍽️', '🚌', '🏠', '🛍️', '🎬', '🩺', '📚', '👕', '💻', '🔁', '💳', '🐾', '📦', '☕', '🎁', '✈️', '⚽', '💡'];
 
 /** `'new'` para crear; un id para editar (se lee siempre del estado actualizado). */
 type Editing = string | 'new' | null;
@@ -107,8 +106,8 @@ function CategorySheet({ category, onClose, onCreated }: { category: Category | 
       <EntryForm
         id="category-form"
         showColor
-        icons={CATEGORY_ICONS}
-        initial={{ name: category?.name ?? '', icon: category?.icon ?? '📦', color: category?.color ?? CATEGORY_COLORS[0] ?? '#0f766e' }}
+        icons={CATEGORY_ICON_KEYS}
+        initial={{ name: category?.name ?? '', icon: category?.icon ?? 'package', color: category?.color ?? CATEGORY_COLORS[0] ?? '#0f766e' }}
         onSubmit={async (values) => {
           if (category) {
             await repos.categories.update(category.id, values);

@@ -104,7 +104,7 @@ test.describe('presupuestos', () => {
     await page.getByRole('button', { name: 'Nuevo' }).click();
     const sheet = page.getByRole('dialog', { name: 'Nuevo presupuesto' });
     await sheet.locator('input[name="amount"]').fill('100000');
-    await sheet.getByLabel('Aplica a').selectOption({ label: '🍽️ Alimentación' });
+    await sheet.getByLabel('Aplica a').selectOption({ label: 'Alimentación' });
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByText('Presupuesto creado')).toBeVisible();
     await expect(page.locator('.budget-card')).toContainText('0%');
@@ -112,7 +112,7 @@ test.describe('presupuestos', () => {
     // Duplicado
     await page.getByRole('button', { name: 'Nuevo' }).click();
     await page.getByRole('dialog', { name: 'Nuevo presupuesto' }).locator('input[name="amount"]').fill('5000');
-    await page.getByRole('dialog', { name: 'Nuevo presupuesto' }).getByLabel('Aplica a').selectOption({ label: '🍽️ Alimentación' });
+    await page.getByRole('dialog', { name: 'Nuevo presupuesto' }).getByLabel('Aplica a').selectOption({ label: 'Alimentación' });
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByText('Ya existe un presupuesto para esa categoría y período')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -193,7 +193,7 @@ test.describe('cuentas y respaldo', () => {
     await openApp(page, './#/mas/cuentas');
     await page.locator('.entry-row', { hasText: 'Bancolombia' }).click();
     const sheet = page.getByRole('dialog', { name: 'Editar cuenta' });
-    await sheet.getByLabel('Método de pago por defecto').selectOption({ label: '🔄 Transferencia' });
+    await sheet.getByLabel('Método de pago por defecto').selectOption({ label: 'Transferencia' });
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByText('Cambios guardados')).toBeVisible();
 

@@ -5,7 +5,7 @@ import { useApp } from './AppContext';
 const FALLBACK_CATEGORY: Category = {
   id: '',
   name: 'Sin categoría',
-  icon: '❔',
+  icon: 'help',
   color: '#94a3b8',
   archived: false,
   order: 0,

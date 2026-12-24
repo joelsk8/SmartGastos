@@ -3,6 +3,8 @@ import { BUDGET_PERIOD_LABELS, type BudgetStatus } from '../../domain/budgets';
 import { formatRange } from '../../domain/dates';
 import { formatCOP } from '../../domain/money';
 import { ProgressBar } from '../components/Charts';
+import { EntityIcon } from '../components/EntityIcon';
+import { Icon } from '../components/Icon';
 import { budgetName } from './budgetText';
 
 const LEVEL_TEXT = { ok: 'En control', warning: 'Cerca del límite', over: 'Superado' } as const;
@@ -18,7 +20,7 @@ export function BudgetCard({ status, compact = false, onClick }: { status: Budge
     <>
       <span className="budget-head">
         <span className="budget-name">
-          <span aria-hidden="true">{icon}</span> {name}
+          <EntityIcon icon={icon} size={16} className="inline-icon entity-icon" /> {name}
           <span className="budget-period">{BUDGET_PERIOD_LABELS[status.budget.period]}</span>
         </span>
         <span className={`budget-pct level-${status.level}`}>{pct}%</span>
@@ -41,7 +43,8 @@ export function BudgetCard({ status, compact = false, onClick }: { status: Budge
         </span>
       )}
       {projectedOver && (
-        <span className="budget-projection">⚠️ A este ritmo cerrarás en {formatCOP(status.projected)}</span>
+        <span className="budget-projection">
+          <Icon name="alert" size={14} className="inline-icon" /> A este ritmo cerrarás en {formatCOP(status.projected)}</span>
       )}
     </>
   );

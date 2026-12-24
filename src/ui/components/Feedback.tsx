@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useApp } from '../../app/AppContext';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Sheet } from './Sheet';
 
 export function Toasts() {
@@ -56,11 +56,11 @@ export function ConfirmDialog() {
   );
 }
 
-export function EmptyState({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {
+export function EmptyState({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="empty-state">
       <span className="empty-icon" aria-hidden="true">
-        {icon}
+        <Icon name={icon} size={36} />
       </span>
       <p className="empty-title">{title}</p>
       {children}

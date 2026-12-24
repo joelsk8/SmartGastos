@@ -41,12 +41,12 @@ export function useBreakdownRows() {
       accounts: (groups: GroupTotal[]): BreakdownRow[] =>
         groups.map((g) => {
           const a = lookups.account(g.id);
-          return { id: g.id, label: a?.name ?? 'Eliminada', icon: a?.icon ?? '❔', color: NEUTRAL, value: g.total, count: g.count, share: g.share };
+          return { id: g.id, label: a?.name ?? 'Eliminada', icon: a?.icon ?? 'help', color: NEUTRAL, value: g.total, count: g.count, share: g.share };
         }),
       paymentMethods: (groups: GroupTotal[]): BreakdownRow[] =>
         groups.map((g) => {
           const m = lookups.paymentMethod(g.id);
-          return { id: g.id, label: m?.name ?? 'Eliminado', icon: m?.icon ?? '❔', color: NEUTRAL, value: g.total, count: g.count, share: g.share };
+          return { id: g.id, label: m?.name ?? 'Eliminado', icon: m?.icon ?? 'help', color: NEUTRAL, value: g.total, count: g.count, share: g.share };
         }),
     }),
     [lookups],

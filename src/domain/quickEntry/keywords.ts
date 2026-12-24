@@ -79,6 +79,7 @@ export const ACCOUNT_KEYWORDS: Record<string, string[]> = {
   'acc-efectivo': ['cash', 'efectivo'],
   'acc-daviplata': ['davi'],
   'acc-bancolombia': ['bancol', 'bc'],
+  'acc-nu': ['nubank'],
   'acc-tarjeta-credito': ['tc', 'credito'],
   'acc-tarjeta-debito': ['td', 'debito'],
 };

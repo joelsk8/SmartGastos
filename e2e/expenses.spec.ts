@@ -81,7 +81,7 @@ test('búsqueda, filtros y ordenamiento del historial', async ({ page }) => {
   await page.getByLabel('Buscar gastos').fill('');
 
   await page.getByRole('button', { name: 'Filtros' }).click();
-  await page.getByLabel('Categoría').selectOption({ label: '📚 Educación' });
+  await page.getByLabel('Categoría').selectOption({ label: 'Educación' });
   await expect(page.getByTestId('results-summary')).toContainText('1 gasto');
   await page.getByRole('button', { name: 'Limpiar filtros' }).first().click();
   await expect(page.getByTestId('results-summary')).toContainText('3 gastos');

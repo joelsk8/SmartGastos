@@ -6,6 +6,7 @@ import type { CatalogEntry } from '../../domain/types';
 import { EntryForm } from '../catalog/EntryForm';
 import { EntryRow } from '../catalog/EntryRow';
 import { useCatalogActions } from '../catalog/useCatalogActions';
+import { ACCOUNT_ICON_KEYS, METHOD_ICON_KEYS, type EntityIconKey } from '../components/EntityIcon';
 import { Icon } from '../components/Icon';
 import { Card, ScreenHeader } from '../components/ScreenHeader';
 import { Sheet } from '../components/Sheet';
@@ -17,17 +18,20 @@ interface KindConfig {
   add: string;
   newTitle: string;
   editTitle: string;
-  icons: string[];
+  icons: EntityIconKey[];
+  /** Ícono si el valor guardado no se reconoce. */
+  fallback: EntityIconKey;
 }
 
 const CONFIG: Record<CatalogKind, KindConfig> = {
-  accounts: { title: 'Cuentas', add: 'Nueva', newTitle: 'Nueva cuenta', editTitle: 'Editar cuenta', icons: ['💵', '📱', '🏦', '💳', '👛', '🐷', '🪙', '💼'] },
+  accounts: { title: 'Cuentas', add: 'Nueva', newTitle: 'Nueva cuenta', editTitle: 'Editar cuenta', icons: ACCOUNT_ICON_KEYS, fallback: 'wallet' },
   paymentMethods: {
     title: 'Métodos de pago',
     add: 'Nuevo',
     newTitle: 'Nuevo método de pago',
     editTitle: 'Editar método de pago',
-    icons: ['💵', '💳', '🔄', '🌐', '📲', '➕', '🧾', '✅'],
+    icons: METHOD_ICON_KEYS,
+    fallback: 'credit-card',
   },
 };
 
@@ -48,7 +52,7 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
   const renderList = (list: CatalogEntry[]) => (
     <ul className="entry-list">
       {list.map((item) => (
-        <EntryRow key={item.id} icon={item.icon} name={item.name} archived={item.archived} onClick={() => setEditing(item)} />
+        <EntryRow key={item.id} icon={item.icon} fallback={config.fallback} name={item.name} archived={item.archived} onClick={() => setEditing(item)} />
       ))}
     </ul>
   );
@@ -122,7 +126,7 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
               kind === 'accounts'
                 ? data.paymentMethods
                     .filter((m) => !m.archived || m.id === current?.defaultPaymentMethodId)
-                    .map((m) => ({ id: m.id, label: `${m.icon} ${m.name}` }))
+                    .map((m) => ({ id: m.id, label: m.name }))
                 : undefined
             }
             onSubmit={async (values) => {

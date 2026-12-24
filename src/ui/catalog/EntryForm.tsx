@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { ValidationError, errorMessage, type FieldErrors } from '../../domain/errors';
 import { LIMITS } from '../../domain/validation';
 import { useApp } from '../../app/AppContext';
+import { ENTITY_ICON_LABELS, EntityIcon, resolveEntityIcon, type EntityIconKey } from '../components/EntityIcon';
 
 export interface EntryValues {
   name: string;
@@ -19,7 +20,7 @@ export const CATEGORY_COLORS = [
 interface EntryFormProps {
   id: string;
   initial: EntryValues;
-  icons: string[];
+  icons: EntityIconKey[];
   showColor?: boolean;
   /** Si se indica, muestra el selector de método de pago por defecto (cuentas). */
   methodOptions?: Array<{ id: string; label: string }>;
@@ -30,7 +31,8 @@ interface EntryFormProps {
 /** Formulario de nombre, ícono y (opcional) color para elementos de catálogo. */
 export function EntryForm({ id, initial, icons, showColor = false, methodOptions, onSubmit, children }: EntryFormProps) {
   const { notify } = useApp();
-  const [values, setValues] = useState(initial);
+  // Los emojis de versiones anteriores se muestran (y se guardan) como su ícono equivalente.
+  const [values, setValues] = useState<EntryValues>(() => ({ ...initial, icon: resolveEntityIcon(initial.icon, icons[0]) }));
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const submit = async (event: FormEvent) => {
@@ -69,21 +71,13 @@ export function EntryForm({ id, initial, icons, showColor = false, methodOptions
               type="button"
               className={`icon-option${values.icon === icon ? ' selected' : ''}`}
               aria-pressed={values.icon === icon}
-              aria-label={`Ícono ${icon}`}
+              aria-label={`Ícono ${ENTITY_ICON_LABELS[icon]}`}
+              title={ENTITY_ICON_LABELS[icon]}
               onClick={() => setValues((v) => ({ ...v, icon }))}
             >
-              {icon}
+              <EntityIcon icon={icon} size={22} />
             </button>
           ))}
-          <input
-            className="icon-custom"
-            type="text"
-            aria-label="Ícono personalizado"
-            value={icons.includes(values.icon) ? '' : values.icon}
-            placeholder="Otro"
-            maxLength={4}
-            onChange={(e) => setValues((v) => ({ ...v, icon: e.target.value }))}
-          />
         </div>
       </fieldset>
 

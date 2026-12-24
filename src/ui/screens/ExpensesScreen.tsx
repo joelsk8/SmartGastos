@@ -113,7 +113,7 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
               <option value="">Todas</option>
               {data.categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.icon} {c.name}
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -185,7 +185,7 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
       )}
 
       {results.length === 0 ? (
-        <EmptyState icon={active ? '🔍' : '🧾'} title={active ? 'Sin resultados' : 'Aún no tienes gastos'}>
+        <EmptyState icon={active ? 'searchX' : 'receipt'} title={active ? 'Sin resultados' : 'Aún no tienes gastos'}>
           {active && (
             <button type="button" className="button button-secondary" onClick={clear}>
               Limpiar filtros

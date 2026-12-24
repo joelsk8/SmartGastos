@@ -49,7 +49,7 @@ export function RecurringScreen() {
 
       {statuses.length === 0 ? (
         <Card>
-          <EmptyState icon="🔁" title="Aún no tienes gastos recurrentes">
+          <EmptyState icon="repeat" title="Aún no tienes gastos recurrentes">
             <button type="button" className="button button-primary" onClick={() => setEditing('new')}>
               Crear gasto recurrente
             </button>
@@ -247,7 +247,7 @@ function RecurringSheet({ recurring, onClose }: { recurring: RecurringExpense | 
             <option value="">Selecciona…</option>
             {visibleOptions(data.categories, recurring?.categoryId ?? null).map((c) => (
               <option key={c.id} value={c.id}>
-                {c.icon} {c.name}
+                {c.name}
               </option>
             ))}
           </select>
@@ -290,7 +290,7 @@ function RecurringSheet({ recurring, onClose }: { recurring: RecurringExpense | 
             >
               {visibleOptions(data.accounts, recurring?.accountId ?? null).map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.icon} {a.name}
+                  {a.name}
                 </option>
               ))}
             </select>
@@ -303,7 +303,7 @@ function RecurringSheet({ recurring, onClose }: { recurring: RecurringExpense | 
             <select id={ids.method} name="paymentMethodId" value={form.paymentMethodId} onChange={(e) => set('paymentMethodId', e.target.value)} {...errorProps('paymentMethodId', ids.method)}>
               {visibleOptions(data.paymentMethods, recurring?.paymentMethodId ?? null).map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.icon} {m.name}
+                  {m.name}
                 </option>
               ))}
             </select>

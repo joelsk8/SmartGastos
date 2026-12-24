@@ -853,19 +853,28 @@ textarea {
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 1.3rem;
+  color: var(--text);
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
 
 .icon-option.selected {
   border: 2px solid var(--brand);
   background: var(--brand-soft);
+  color: var(--brand);
 }
 
-.icon-custom {
-  width: 80px !important;
-  min-height: 44px !important;
-  text-align: center;
+/* Íconos de categoría: su color, mezclado con el texto para contrastar en claro y oscuro. */
+.entity-icon {
+  color: color-mix(in srgb, var(--icon-color, var(--brand)) 78%, var(--text));
+}
+
+.inline-icon,
+.breakdown-icon {
+  display: inline-block;
+  vertical-align: -3px;
+  flex-shrink: 0;
 }
 
 .color-option {
@@ -1617,7 +1626,9 @@ button.budget-card {
 }
 
 .empty-icon {
-  font-size: 2.4rem;
+  display: grid;
+  place-items: center;
+  color: var(--brand);
 }
 
 .empty-title {

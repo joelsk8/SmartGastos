@@ -8,6 +8,7 @@ import { formatCOP } from '../../domain/money';
 import { NO_SUBCATEGORY, type CategoryAnalysis } from '../../domain/stats';
 import { BarChart, BreakdownList, DeltaBadge, DonutChart, EvolutionChart } from '../components/Charts';
 import { ExpenseRow } from '../components/ExpenseRow';
+import { EntityIcon } from '../components/EntityIcon';
 import { EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { PeriodSelector } from '../components/PeriodSelector';
@@ -28,7 +29,7 @@ export function AnalysisScreen() {
 
       {stats.count === 0 ? (
         <Card>
-          <EmptyState icon="📊" title="Sin gastos en este período">
+          <EmptyState icon="chart" title="Sin gastos en este período">
             <p>Cambia el período o registra un gasto.</p>
           </EmptyState>
         </Card>
@@ -145,8 +146,8 @@ function CategoryRankRow({ rank, category, range }: { rank: number; category: Ca
     <li className="rank-row">
       <button type="button" className="rank-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span className="rank-num">{rank}</span>
-        <span className="rank-icon" style={{ background: `${c.color}22` }} aria-hidden="true">
-          {c.icon}
+        <span className="rank-icon" style={{ background: `${c.color}22`, ['--icon-color' as string]: c.color }} aria-hidden="true">
+          <EntityIcon icon={c.icon} size={18} className="entity-icon" />
         </span>
         <span className="rank-main">
           <span className="rank-name">{c.name}</span>

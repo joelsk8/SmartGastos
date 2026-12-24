@@ -4,6 +4,7 @@ import type { BudgetLevel } from '../../domain/budgets';
 import { formatMonth, formatShortDate } from '../../domain/dates';
 import { formatCOP, formatCompactCOP } from '../../domain/money';
 import type { Granularity, SeriesPoint } from '../../domain/stats';
+import { EntityIcon } from './EntityIcon';
 
 export interface Segment {
   id: string;
@@ -173,7 +174,7 @@ export function BreakdownList({ rows, extra }: { rows: BreakdownRow[]; extra?: (
         <li key={r.id}>
           <div className="breakdown-head">
             <span className="breakdown-name">
-              <span aria-hidden="true">{r.icon}</span> {r.label}
+              <EntityIcon icon={r.icon} size={16} fallback="help" color={r.color} className="breakdown-icon entity-icon" /> {r.label}
             </span>
             <span className="breakdown-value">{formatCOP(r.value)}</span>
           </div>

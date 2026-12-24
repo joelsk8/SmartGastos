@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { readableTextOn } from './color';
+import { EntityIcon } from './EntityIcon';
 
 export interface ChipOption {
   id: string;
@@ -36,7 +37,7 @@ export function ChipGroup({ label, options, value, onChange, layout = 'wrap', er
               style={selected && o.color ? { background: o.color, borderColor: o.color, color: readableTextOn(o.color) } : undefined}
               onClick={() => onChange(o.id)}
             >
-              {o.icon && <span aria-hidden="true">{o.icon}</span>}
+              {o.icon && <EntityIcon icon={o.icon} size={16} fallback="help" />}
               <span>{o.label}</span>
             </button>
           );

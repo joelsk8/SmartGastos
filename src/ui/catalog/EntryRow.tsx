@@ -1,3 +1,4 @@
+import { EntityIcon, type EntityIconKey } from '../components/EntityIcon';
 import { Icon } from '../components/Icon';
 
 interface EntryRowProps {
@@ -6,15 +7,17 @@ interface EntryRowProps {
   detail?: string;
   color?: string;
   archived: boolean;
+  /** Ícono si el valor guardado no se reconoce. */
+  fallback?: EntityIconKey;
   onClick(): void;
 }
 
-export function EntryRow({ icon, name, detail, color, archived, onClick }: EntryRowProps) {
+export function EntryRow({ icon, name, detail, color, archived, fallback, onClick }: EntryRowProps) {
   return (
     <li>
       <button type="button" className={`entry-row${archived ? ' archived' : ''}`} onClick={onClick}>
-        <span className="entry-icon" style={color ? { background: `${color}22` } : undefined} aria-hidden="true">
-          {icon}
+        <span className="entry-icon" style={color ? { background: `${color}22`, ['--icon-color' as string]: color } : undefined} aria-hidden="true">
+          <EntityIcon icon={icon} fallback={fallback} className="entity-icon" />
         </span>
         <span className="entry-main">
           <span className="entry-name">{name}</span>

@@ -1,9 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
-import { SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
+import { NU_ACCOUNT_ID, SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
+import { normalizeText } from '../domain/text';
 import type { Account, Budget, Category, Expense, PaymentMethod, RecurringExpense, VocabularyTerm } from '../domain/types';
 
 export const DB_NAME = 'smartgastos';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export interface SmartGastosSchema extends DBSchema {
   expenses: {
@@ -83,6 +84,29 @@ function migrateV3(db: AppDB, tx: UpgradeTx) {
   tx.objectStore('expenses').createIndex('by-recurring', 'recurringId');
 }
 
+/** Nombres que ya representan a Nu: si el usuario creó una cuenta así, no se duplica. */
+const NU_NAMES = new Set(['nu', 'nubank', 'nu bank', 'nu colombia']);
+
+/**
+ * v4: agrega la cuenta Nu a las bases existentes (las nuevas ya la traen desde v1).
+ * Solo inserta un registro si no existe uno con su id o un nombre equivalente;
+ * no modifica gastos, presupuestos ni otras cuentas.
+ */
+async function migrateV4(tx: UpgradeTx) {
+  const accounts = tx.objectStore('accounts');
+  const existing = await accounts.getAll();
+  if (existing.some((a) => a.id === NU_ACCOUNT_ID || NU_NAMES.has(normalizeText(a.name)))) return;
+  const seed = seedAccounts(new Date().toISOString()).find((a) => a.id === NU_ACCOUNT_ID);
+  if (!seed) return;
+  const methods = new Set(await tx.objectStore('paymentMethods').getAllKeys());
+  const method = seed.defaultPaymentMethodId;
+  await accounts.add({
+    ...seed,
+    order: existing.reduce((max, a) => Math.max(max, a.order), -1) + 1,
+    defaultPaymentMethodId: method && methods.has(method) ? method : null,
+  });
+}
+
 /**
  * Abre la base de datos local. Cada versión nueva agrega su función de
  * migración y se encadena aquí sin modificar las anteriores.
@@ -93,6 +117,7 @@ export function openAppDB(name: string = DB_NAME): Promise<AppDB> {
       if (oldVersion < 1) migrateV1(db, tx);
       if (oldVersion < 2) await migrateV2(db, tx);
       if (oldVersion < 3) migrateV3(db, tx);
+      if (oldVersion < 4) await migrateV4(tx);
     },
     // Otra pestaña (o una versión nueva tras actualizar la PWA) necesita migrar:
     // se cierra esta conexión para no bloquearla y se recarga con el código nuevo.

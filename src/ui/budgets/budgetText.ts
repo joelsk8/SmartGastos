@@ -3,7 +3,7 @@ import { formatCOP } from '../../domain/money';
 import type { Category } from '../../domain/types';
 
 export function budgetName(status: BudgetStatus, category: (id: string) => Category): { icon: string; name: string } {
-  if (status.budget.categoryId === null) return { icon: '💰', name: 'Total general' };
+  if (status.budget.categoryId === null) return { icon: 'piggy-bank', name: 'Total general' };
   const c = category(status.budget.categoryId);
   return { icon: c.icon, name: c.name };
 }

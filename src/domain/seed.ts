@@ -9,39 +9,44 @@ interface CategorySeed {
 }
 
 const CATEGORY_SEEDS: CategorySeed[] = [
-  { name: 'Alimentación', icon: '🍽️', color: '#f97316', subcategories: ['Mercado', 'Restaurantes', 'Almuerzo', 'Domicilios', 'Café y snacks', 'Panadería'] },
-  { name: 'Transporte', icon: '🚌', color: '#3b82f6', subcategories: ['Transporte público', 'Taxi y apps', 'Gasolina', 'Parqueadero', 'Peajes', 'Mantenimiento vehículo'] },
-  { name: 'Hogar', icon: '🏠', color: '#8b5cf6', subcategories: ['Arriendo', 'Servicios públicos', 'Internet y TV', 'Aseo', 'Muebles y enseres', 'Reparaciones'] },
-  { name: 'Compras', icon: '🛍️', color: '#ec4899', subcategories: ['Artículos personales', 'Regalos', 'Papelería', 'Ferretería', 'Varios'] },
-  { name: 'Entretenimiento', icon: '🎬', color: '#eab308', subcategories: ['Cine', 'Salidas', 'Eventos y conciertos', 'Juegos', 'Viajes', 'Deportes'] },
-  { name: 'Salud', icon: '🩺', color: '#ef4444', subcategories: ['Medicamentos', 'Consultas médicas', 'Odontología', 'EPS y prepagada', 'Exámenes', 'Gimnasio'] },
-  { name: 'Educación', icon: '📚', color: '#14b8a6', subcategories: ['Matrícula', 'Cursos', 'Libros', 'Materiales', 'Certificaciones'] },
-  { name: 'Ropa', icon: '👕', color: '#a855f7', subcategories: ['Prendas', 'Calzado', 'Accesorios', 'Lavandería'] },
-  { name: 'Tecnología', icon: '💻', color: '#06b6d4', subcategories: ['Celular', 'Computador', 'Accesorios tecnológicos', 'Software', 'Reparaciones técnicas'] },
-  { name: 'Suscripciones', icon: '🔁', color: '#6366f1', subcategories: ['Streaming', 'Música', 'Apps y software', 'Plan de celular', 'Membresías'] },
-  { name: 'Deudas', icon: '💳', color: '#64748b', subcategories: ['Tarjeta de crédito', 'Préstamos', 'Crédito de vehículo', 'Crédito hipotecario', 'Intereses'] },
-  { name: 'Mascotas', icon: '🐾', color: '#84cc16', subcategories: ['Comida', 'Veterinario', 'Accesorios', 'Aseo y peluquería'] },
-  { name: 'Otros', icon: '📦', color: '#94a3b8', subcategories: ['Impuestos', 'Donaciones', 'Imprevistos', 'Varios'] },
+  { name: 'Alimentación', icon: 'utensils', color: '#f97316', subcategories: ['Mercado', 'Restaurantes', 'Almuerzo', 'Domicilios', 'Café y snacks', 'Panadería'] },
+  { name: 'Transporte', icon: 'bus', color: '#3b82f6', subcategories: ['Transporte público', 'Taxi y apps', 'Gasolina', 'Parqueadero', 'Peajes', 'Mantenimiento vehículo'] },
+  { name: 'Hogar', icon: 'house', color: '#8b5cf6', subcategories: ['Arriendo', 'Servicios públicos', 'Internet y TV', 'Aseo', 'Muebles y enseres', 'Reparaciones'] },
+  { name: 'Compras', icon: 'shopping-bag', color: '#ec4899', subcategories: ['Artículos personales', 'Regalos', 'Papelería', 'Ferretería', 'Varios'] },
+  { name: 'Entretenimiento', icon: 'clapperboard', color: '#eab308', subcategories: ['Cine', 'Salidas', 'Eventos y conciertos', 'Juegos', 'Viajes', 'Deportes'] },
+  { name: 'Salud', icon: 'stethoscope', color: '#ef4444', subcategories: ['Medicamentos', 'Consultas médicas', 'Odontología', 'EPS y prepagada', 'Exámenes', 'Gimnasio'] },
+  { name: 'Educación', icon: 'graduation-cap', color: '#14b8a6', subcategories: ['Matrícula', 'Cursos', 'Libros', 'Materiales', 'Certificaciones'] },
+  { name: 'Ropa', icon: 'shirt', color: '#a855f7', subcategories: ['Prendas', 'Calzado', 'Accesorios', 'Lavandería'] },
+  { name: 'Tecnología', icon: 'laptop', color: '#06b6d4', subcategories: ['Celular', 'Computador', 'Accesorios tecnológicos', 'Software', 'Reparaciones técnicas'] },
+  { name: 'Suscripciones', icon: 'repeat', color: '#6366f1', subcategories: ['Streaming', 'Música', 'Apps y software', 'Plan de celular', 'Membresías'] },
+  { name: 'Deudas', icon: 'credit-card', color: '#64748b', subcategories: ['Tarjeta de crédito', 'Préstamos', 'Crédito de vehículo', 'Crédito hipotecario', 'Intereses'] },
+  { name: 'Mascotas', icon: 'paw-print', color: '#84cc16', subcategories: ['Comida', 'Veterinario', 'Accesorios', 'Aseo y peluquería'] },
+  { name: 'Otros', icon: 'package', color: '#94a3b8', subcategories: ['Impuestos', 'Donaciones', 'Imprevistos', 'Varios'] },
 ];
 
+/** Cuentas iniciales: [nombre, clave del ícono]. */
 const ACCOUNT_SEEDS: Array<[string, string]> = [
-  ['Efectivo', '💵'],
-  ['Nequi', '📱'],
-  ['Daviplata', '📱'],
-  ['Bancolombia', '🏦'],
-  ['Otro banco', '🏦'],
-  ['Tarjeta débito', '💳'],
-  ['Tarjeta crédito', '💳'],
+  ['Efectivo', 'banknote'],
+  ['Nequi', 'smartphone'],
+  ['Daviplata', 'smartphone'],
+  ['Bancolombia', 'landmark'],
+  ['Nu', 'landmark'],
+  ['Otro banco', 'landmark'],
+  ['Tarjeta débito', 'credit-card'],
+  ['Tarjeta crédito', 'credit-card'],
 ];
+
+/** Id de la cuenta Nu (datos iniciales y migración v4). */
+export const NU_ACCOUNT_ID = 'acc-nu';
 
 const PAYMENT_METHOD_SEEDS: Array<[string, string]> = [
-  ['Efectivo', '💵'],
-  ['Tarjeta débito', '💳'],
-  ['Tarjeta crédito', '💳'],
-  ['Transferencia', '🔄'],
-  ['PSE', '🌐'],
-  ['Pago móvil', '📲'],
-  ['Otro', '➕'],
+  ['Efectivo', 'banknote'],
+  ['Tarjeta débito', 'credit-card'],
+  ['Tarjeta crédito', 'credit-card'],
+  ['Transferencia', 'arrow-left-right'],
+  ['PSE', 'globe'],
+  ['Pago móvil', 'smartphone'],
+  ['Otro', 'plus'],
 ];
 
 /** Convierte un nombre en un identificador legible: "Café y snacks" → "cafe-y-snacks". */
@@ -87,6 +92,7 @@ export const SEED_ACCOUNT_DEFAULT_METHOD: Record<string, string> = {
   'acc-efectivo': 'pm-efectivo',
   'acc-nequi': 'pm-pago-movil',
   'acc-daviplata': 'pm-pago-movil',
+  [NU_ACCOUNT_ID]: 'pm-tarjeta-credito',
   'acc-tarjeta-debito': 'pm-tarjeta-debito',
   'acc-tarjeta-credito': 'pm-tarjeta-credito',
 };

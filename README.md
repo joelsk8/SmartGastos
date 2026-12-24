@@ -21,7 +21,7 @@ Aplicación personal para **registrar y analizar gastos**. Es una PWA instalable
 - **Historial**: búsqueda sin importar tildes, filtros por período, categoría, cuenta y método, orden y agrupación por día. Los filtros también van en la URL (`#/gastos?categoria=…`).
 - **Análisis**: ranking de categorías y subcategorías, evolución, día de la semana, cuentas, métodos, gastos más altos y más frecuentes.
 - **Presupuestos**: semanales, mensuales o anuales, en total o por categoría. Avisan al 80 % y al superar el límite.
-- **Administración**: categorías (con ícono, color y subcategorías), cuentas y métodos. Lo que está en uso (por gastos o recurrentes) se **archiva** en lugar de eliminarse.
+- **Administración**: categorías (con ícono, color y subcategorías), cuentas (incluida Nu) y métodos. Los íconos son de Lucide; los emojis guardados por versiones anteriores se muestran como su ícono equivalente. Lo que está en uso (por gastos o recurrentes) se **archiva** en lugar de eliminarse.
 - **Respaldo JSON y exportación CSV**: ver más abajo.
 - **Accesibilidad**: se verifica automáticamente con axe (WCAG 2.1 AA) en modo claro y oscuro.
   - Formularios con etiquetas y errores asociados; foco visible y atrapado dentro de los diálogos.
@@ -77,7 +77,7 @@ src/
 e2e/               Pruebas Playwright
 ```
 
-La UI nunca toca IndexedDB directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las únicas dependencias de ejecución son `react`, `react-dom` e `idb`. Los gráficos son SVG o CSS propios.
+La UI nunca toca IndexedDB directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las dependencias de ejecución son `react`, `react-dom`, `idb` y `lucide-react` (íconos SVG empaquetados en el build, sin servicios externos). Los gráficos son SVG o CSS propios.
 
 ## Almacenamiento local y migraciones
 
@@ -88,6 +88,7 @@ Los datos viven en IndexedDB (`smartgastos`). Al iniciar, la app solicita `navig
 | v1 | Gastos, categorías, cuentas, métodos y configuración |
 | v2 | Presupuestos y método por defecto de cada cuenta |
 | v3 | Vocabulario (índice único por término), gastos recurrentes e índice de origen en los gastos |
+| v4 | Agrega la cuenta **Nu** (si no existe una equivalente), sin tocar otros registros |
 
 Las migraciones solo agregan datos y nunca modifican ni eliminan gastos. IndexedDB no permite volver a una versión anterior, así que la forma de revertir es el respaldo JSON. Si la app está abierta en otra pestaña con una versión antigua, esa pestaña se recarga sola.
 

@@ -39,7 +39,7 @@ export function BudgetsScreen() {
 
       {statuses.length === 0 ? (
         <Card>
-          <EmptyState icon="🎯" title="Aún no tienes presupuestos">
+          <EmptyState icon="target" title="Aún no tienes presupuestos">
             <button type="button" className="button button-primary" onClick={() => setEditing('new')}>
               Crear presupuesto
             </button>
@@ -150,10 +150,10 @@ function BudgetSheet({ budget, onClose }: { budget: Budget | null; onClose(): vo
             }}
             aria-invalid={Boolean(errors.categoryId)}
           >
-            <option value="">💰 Total general (todas las categorías)</option>
+            <option value="">Total general (todas las categorías)</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.icon} {c.name}
+                {c.name}
               </option>
             ))}
           </select>

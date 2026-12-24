@@ -9,6 +9,7 @@ import { RecurringItem } from '../recurring/RecurringItem';
 import { BudgetCard } from '../budgets/BudgetCard';
 import { BreakdownList, DeltaBadge, EvolutionChart } from '../components/Charts';
 import { ExpenseRow } from '../components/ExpenseRow';
+import { EntityIcon } from '../components/EntityIcon';
 import { EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { PeriodSelector } from '../components/PeriodSelector';
@@ -35,7 +36,7 @@ export function HomeScreen() {
         <HomeHeader />
         <QuickEntryBar />
         <Card>
-          <EmptyState icon="👋" title="¡Bienvenido a SmartGastos!">
+          <EmptyState icon="hand" title="¡Bienvenido a SmartGastos!">
             <p>Registra tu primer gasto con el botón + o escribiendo arriba algo como “18000 almuerzo nequi”.</p>
             <button type="button" className="button button-primary" onClick={() => openExpenseForm()}>
               <Icon name="plus" size={18} /> Registrar gasto
@@ -84,7 +85,7 @@ export function HomeScreen() {
 
       {stats.count === 0 ? (
         <Card>
-          <EmptyState icon="🗓️" title="Sin gastos en este período">
+          <EmptyState icon="calendar" title="Sin gastos en este período">
             <p>Cambia el período o registra un gasto.</p>
           </EmptyState>
         </Card>
@@ -97,7 +98,15 @@ export function HomeScreen() {
           </div>
           <div className="stat-card">
             <span className="stat-label">Mayor categoría</span>
-            <strong className="stat-value">{top ? `${top.icon} ${top.name}` : '—'}</strong>
+            <strong className="stat-value">
+              {top ? (
+                <>
+                  <EntityIcon icon={top.icon} size={18} color={top.color} className="inline-icon entity-icon" /> {top.name}
+                </>
+              ) : (
+                '—'
+              )}
+            </strong>
             <span className="stat-detail">
               {stats.topCategory ? `${formatCOP(stats.topCategory.total)} · ${Math.round(stats.topCategory.share * 100)}%` : ''}
             </span>
