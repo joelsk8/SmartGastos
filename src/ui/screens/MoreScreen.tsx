@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../../app/AppContext';
 import { ROUTES } from '../../app/router';
 import { Icon, type IconName } from '../components/Icon';
-import { Card, ScreenHeader } from '../components/ScreenHeader';
+import { ScreenHeader } from '../components/ScreenHeader';
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -71,12 +71,25 @@ export function MoreScreen() {
   return (
     <div className="screen">
       <ScreenHeader title="Más" />
-      <Card>
+      <div className="more-tiles">
+        {LINKS.slice(0, 2).map((link, i) => (
+          <a key={link.path} href={`#${link.path}`} className={`more-tile ${i === 0 ? 'tone-mint' : 'tone-lilac'}`}>
+            <span className="disc" aria-hidden="true">
+              <Icon name={link.icon} />
+            </span>
+            <span className="entry-main">
+              <span className="entry-name">{link.label}</span>
+              <span className="entry-detail">{link.detail(counts)}</span>
+            </span>
+          </a>
+        ))}
+      </div>
+      <nav aria-label="Administrar">
         <ul className="entry-list">
-          {LINKS.map((link) => (
+          {LINKS.slice(2).map((link) => (
             <li key={link.path}>
               <a href={`#${link.path}`} className="entry-row">
-                <span className="entry-icon" aria-hidden="true">
+                <span className="disc entry-icon" aria-hidden="true">
                   <Icon name={link.icon} />
                 </span>
                 <span className="entry-main">
@@ -88,7 +101,7 @@ export function MoreScreen() {
             </li>
           ))}
         </ul>
-      </Card>
+      </nav>
 
       {canInstall && (
         <button type="button" className="button button-primary button-block" onClick={install}>

@@ -40,7 +40,6 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react';
-import type { CSSProperties } from 'react';
 
 /**
  * Íconos de categorías, cuentas y métodos de pago (Lucide).
@@ -143,13 +142,10 @@ interface EntityIconProps {
   size?: number;
   fallback?: EntityIconKey;
   className?: string;
-  /** Color de la categoría: tiñe el ícono (ver .entity-icon). */
-  color?: string;
 }
 
 /** Ícono decorativo de una categoría, cuenta o método de pago. */
-export function EntityIcon({ icon, size = 20, fallback, className, color }: EntityIconProps) {
+export function EntityIcon({ icon, size = 20, fallback, className }: EntityIconProps) {
   const Component = ENTITY_ICONS[resolveEntityIcon(icon, fallback)];
-  const style = color ? ({ '--icon-color': color } as CSSProperties) : undefined;
-  return <Component size={size} strokeWidth={2} className={className} style={style} aria-hidden="true" focusable="false" />;
+  return <Component size={size} strokeWidth={2} className={className} aria-hidden="true" focusable="false" />;
 }

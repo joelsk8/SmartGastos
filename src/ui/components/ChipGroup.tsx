@@ -37,7 +37,7 @@ export function ChipGroup({ label, options, value, onChange, layout = 'wrap', er
               style={selected && o.color ? { background: o.color, borderColor: o.color, color: readableTextOn(o.color) } : undefined}
               onClick={() => onChange(o.id)}
             >
-              {o.icon && <EntityIcon icon={o.icon} size={16} fallback="help" />}
+              {o.icon && <EntityIcon icon={o.icon} size={layout === 'grid' ? 22 : 18} fallback="help" />}
               <span>{o.label}</span>
             </button>
           );

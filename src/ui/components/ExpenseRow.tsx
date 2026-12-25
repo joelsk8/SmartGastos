@@ -3,8 +3,8 @@ import { useLookups } from '../../app/useLookups';
 import { formatShortDate } from '../../domain/dates';
 import { formatCOP } from '../../domain/money';
 import type { Expense } from '../../domain/types';
-import { EntityIcon } from './EntityIcon';
 import { Icon } from './Icon';
+import { IconDisc } from './IconDisc';
 
 export function ExpenseRow({ expense, showDate = false }: { expense: Expense; showDate?: boolean }) {
   const { openExpenseForm } = useApp();
@@ -18,9 +18,7 @@ export function ExpenseRow({ expense, showDate = false }: { expense: Expense; sh
     <li>
       <button type="button" className="expense-row" onClick={() => openExpenseForm(expense)}>
         <span className="sr-only">Editar </span>
-        <span className="expense-icon" style={{ background: `${category.color}22`, ['--icon-color' as string]: category.color }} aria-hidden="true">
-          <EntityIcon icon={category.icon} className="entity-icon" />
-        </span>
+        <IconDisc icon={category.icon} color={category.color} className="expense-icon" />
         <span className="expense-main">
           <span className="expense-desc">
             {expense.description}

@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Registra y analiza tus gastos personales, sin conexión." />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9f2ec" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#050908" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -15,10 +16,10 @@
     <style>
       /* Pantalla de carga mínima (antes de que cargue la app). */
       .splash { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-        font-family: system-ui, sans-serif; color: #64748b; background: #f4f6f8; }
+        font-family: system-ui, sans-serif; color: #4a5f57; background: #e9f2ec; }
       .splash img { animation: splash-pulse 1.2s ease-in-out infinite; }
       @keyframes splash-pulse { 50% { opacity: 0.5; transform: scale(0.95); } }
-      @media (prefers-color-scheme: dark) { .splash { background: #0b1220; color: #94a3b8; } }
+      @media (prefers-color-scheme: dark) { .splash { background: #050908; color: #9fb3aa; } }
     </style>
   </head>
   <body>

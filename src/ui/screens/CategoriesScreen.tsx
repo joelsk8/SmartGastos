@@ -8,7 +8,7 @@ import { EntryRow } from '../catalog/EntryRow';
 import { useCatalogActions } from '../catalog/useCatalogActions';
 import { CATEGORY_ICON_KEYS } from '../components/EntityIcon';
 import { Icon } from '../components/Icon';
-import { Card, ScreenHeader } from '../components/ScreenHeader';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { Sheet } from '../components/Sheet';
 
 /** `'new'` para crear; un id para editar (se lee siempre del estado actualizado). */
@@ -48,8 +48,13 @@ export function CategoriesScreen() {
           </button>
         }
       />
-      <Card>{renderList(active)}</Card>
-      {archived.length > 0 && <Card title="Archivadas">{renderList(archived)}</Card>}
+      {renderList(active)}
+      {archived.length > 0 && (
+        <section>
+          <h2 className="section-title">Archivadas</h2>
+          {renderList(archived)}
+        </section>
+      )}
       {editing && (editing === 'new' || current) && (
         <CategorySheet key={editing} category={current} onClose={() => setEditing(null)} onCreated={(id) => setEditing(id)} />
       )}

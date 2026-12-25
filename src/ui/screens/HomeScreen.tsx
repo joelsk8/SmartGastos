@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useApp } from '../../app/AppContext';
 import { buildPath, ROUTES } from '../../app/router';
 import { useBreakdownRows, useBudgetStatuses, usePeriodAnalysis } from '../../app/useAnalysis';
@@ -7,7 +8,8 @@ import { formatCOP } from '../../domain/money';
 import { pendingRecurring } from '../../domain/recurring';
 import { RecurringItem } from '../recurring/RecurringItem';
 import { BudgetCard } from '../budgets/BudgetCard';
-import { BreakdownList, DeltaBadge, EvolutionChart } from '../components/Charts';
+import { BigNumber } from '../components/BigNumber';
+import { BreakdownList, DeltaBadge, EvolutionChart, ShareBar } from '../components/Charts';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { EntityIcon } from '../components/EntityIcon';
 import { EmptyState } from '../components/Feedback';
@@ -50,130 +52,171 @@ export function HomeScreen() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen screen-wide">
       <HomeHeader />
-      <QuickEntryBar />
-      <PeriodSelector />
+      <div className="columns">
+        <div className="column">
+          <QuickEntryBar />
+          <PeriodSelector />
 
-      <section className="hero" aria-label="Resumen del período">
-        <span className="hero-label">Total gastado</span>
-        <strong className="hero-total" data-testid="period-total">
-          {formatCOP(stats.total)}
-        </strong>
-        <div className="hero-meta">
-          <span>
-            <strong data-testid="period-count">{stats.count}</strong> {stats.count === 1 ? 'gasto' : 'gastos'}
-          </span>
-          <span>
-            <strong>{formatCOP(stats.dailyAverage)}</strong> por día
-          </span>
-        </div>
-        <div className="hero-compare" data-testid="period-comparison">
-          {comparison.change === null ? (
-            <span>Sin gastos en el período anterior para comparar</span>
-          ) : (
-            <>
-              <DeltaBadge change={comparison.change} />
+          <section className="hero" aria-label="Resumen del período">
+            <span className="hero-label">Total gastado</span>
+            <BigNumber value={formatCOP(stats.total)} testId="period-total" />
+            {/* La muesca se posiciona contra .hero; aquí queda junto al texto que la explica. */}
+            <div className="hero-compare" data-testid="period-comparison">
+              {comparison.change === null ? (
+                <span>Sin gastos en el período anterior para comparar</span>
+              ) : (
+                <>
+                  <span className="notch">
+                    <DeltaBadge change={comparison.change} />
+                  </span>
+                  <span>
+                    vs {formatCOP(comparison.previous)} {comparison.ranges.partial ? 'a esta altura del' : 'en el'} período anterior (
+                    {formatRange(comparison.ranges.previous)})
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="hero-facts">
               <span>
-                vs {formatCOP(comparison.previous)} {comparison.ranges.partial ? 'a esta altura del' : 'en el'} período anterior (
-                {formatRange(comparison.ranges.previous)})
+                <strong data-testid="period-count">{stats.count}</strong> {stats.count === 1 ? 'gasto' : 'gastos'}
               </span>
-            </>
+              <span>
+                <strong>{formatCOP(stats.dailyAverage)}</strong> por día
+              </span>
+            </div>
+          </section>
+
+          {stats.count === 0 ? (
+            <Card>
+              <EmptyState icon="calendar" title="Sin gastos en este período">
+                <p>Cambia el período o registra un gasto.</p>
+              </EmptyState>
+            </Card>
+          ) : (
+            <div className="stat-grid">
+              <StatCard
+                tone="lilac"
+                icon={<Icon name="trending" size={20} />}
+                label={comparison.projected !== null ? 'Proyección al cierre' : 'Período cerrado'}
+                value={formatCOP(comparison.projected ?? stats.total)}
+                detail={comparison.projected !== null ? 'al ritmo actual' : formatRange(range)}
+              />
+              <StatCard
+                tone="lime"
+                icon={<EntityIcon icon={top?.icon} size={20} />}
+                label="Mayor categoría"
+                value={top?.name ?? '—'}
+                detail={stats.topCategory ? `${formatCOP(stats.topCategory.total)} · ${Math.round(stats.topCategory.share * 100)}%` : ''}
+              />
+              <StatCard
+                tone="coral"
+                icon={<Icon name="arrowUp" size={20} />}
+                label="Gasto máximo"
+                value={stats.max ? formatCOP(stats.max.amount) : '—'}
+                detail={stats.max ? `${stats.max.description} · ${formatShortDate(stats.max.date)}` : ''}
+              />
+              <StatCard
+                tone="sky"
+                icon={<Icon name="receipt" size={20} />}
+                label="Promedio por gasto"
+                value={formatCOP(stats.averagePerExpense)}
+                detail={`en ${stats.count} ${stats.count === 1 ? 'registro' : 'registros'}`}
+              />
+            </div>
+          )}
+
+          {budgets.length > 0 ? (
+            <Card title="Presupuestos" action={<a href={`#${ROUTES.budgets}`} className="link">Gestionar</a>}>
+              <div className="budget-list">
+                {budgets.slice(0, HOME_BUDGETS).map((s) => (
+                  <BudgetCard key={s.budget.id} status={s} compact />
+                ))}
+              </div>
+            </Card>
+          ) : (
+            <BudgetTeaser hasBudgets={data.budgets.length > 0} />
           )}
         </div>
-      </section>
 
-      {stats.count === 0 ? (
-        <Card>
-          <EmptyState icon="calendar" title="Sin gastos en este período">
-            <p>Cambia el período o registra un gasto.</p>
-          </EmptyState>
-        </Card>
-      ) : (
-        <div className="stat-grid">
-          <div className="stat-card">
-            <span className="stat-label">Gasto máximo</span>
-            <strong className="stat-value">{stats.max ? formatCOP(stats.max.amount) : '—'}</strong>
-            <span className="stat-detail">{stats.max ? `${stats.max.description} · ${formatShortDate(stats.max.date)}` : ''}</span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-label">Mayor categoría</span>
-            <strong className="stat-value">
-              {top ? (
-                <>
-                  <EntityIcon icon={top.icon} size={18} color={top.color} className="inline-icon entity-icon" /> {top.name}
-                </>
-              ) : (
-                '—'
-              )}
-            </strong>
-            <span className="stat-detail">
-              {stats.topCategory ? `${formatCOP(stats.topCategory.total)} · ${Math.round(stats.topCategory.share * 100)}%` : ''}
-            </span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-label">Promedio por gasto</span>
-            <strong className="stat-value">{formatCOP(stats.averagePerExpense)}</strong>
-            <span className="stat-detail">en {stats.count} {stats.count === 1 ? 'registro' : 'registros'}</span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-label">{comparison.projected !== null ? 'Proyección al cierre' : 'Período cerrado'}</span>
-            <strong className="stat-value">{formatCOP(comparison.projected ?? stats.total)}</strong>
-            <span className="stat-detail">{comparison.projected !== null ? 'al ritmo actual' : formatRange(range)}</span>
-          </div>
+        <div className="column">
+          <PendingRecurringCard />
+
+          {stats.count > 0 && (
+            <Card title="Por categoría" action={<a href={`#${ROUTES.analysis}`} className="link">Ver análisis</a>}>
+              <ShareBar segments={rows.categories(stats.byCategory)} />
+              <BreakdownList
+                rows={rows.categories(stats.byCategory.slice(0, TOP_CATEGORIES))}
+                extra={(row) => (
+                  <a className="link" href={`#${buildPath(ROUTES.expenses, { categoria: row.id, desde: range.start, hasta: range.end })}`}>
+                    Ver gastos<span className="sr-only"> de {row.label}</span>
+                  </a>
+                )}
+              />
+            </Card>
+          )}
+
+          {stats.count > 0 && (
+            <Card title="Evolución">
+              <EvolutionChart series={stats.series} granularity={stats.granularity} today={today} />
+            </Card>
+          )}
+
+          <Card title="Gastos recientes" action={<a href={`#${ROUTES.expenses}`} className="link">Ver todos</a>}>
+            <ul className="expense-list">
+              {recent.map((e) => (
+                <ExpenseRow key={e.id} expense={e} showDate />
+              ))}
+            </ul>
+          </Card>
         </div>
-      )}
-
-      <PendingRecurringCard />
-
-      {budgets.length > 0 ? (
-        <Card title="Presupuestos" action={<a href={`#${ROUTES.budgets}`} className="link">Gestionar</a>}>
-          <div className="budget-list">
-            {budgets.slice(0, HOME_BUDGETS).map((s) => (
-              <BudgetCard key={s.budget.id} status={s} compact />
-            ))}
-          </div>
-        </Card>
-      ) : (
-        <BudgetTeaser hasBudgets={data.budgets.length > 0} />
-      )}
-
-      {stats.count > 0 && (
-        <>
-          <Card title="Por categoría" action={<a href={`#${ROUTES.analysis}`} className="link">Ver análisis</a>}>
-            <BreakdownList
-              rows={rows.categories(stats.byCategory.slice(0, TOP_CATEGORIES))}
-              extra={(row) => (
-                <a className="link" href={`#${buildPath(ROUTES.expenses, { categoria: row.id, desde: range.start, hasta: range.end })}`}>
-                  Ver gastos
-                </a>
-              )}
-            />
-          </Card>
-          <Card title="Evolución">
-            <EvolutionChart series={stats.series} granularity={stats.granularity} today={today} />
-          </Card>
-        </>
-      )}
-
-      <Card title="Gastos recientes" action={<a href={`#${ROUTES.expenses}`} className="link">Ver todos</a>}>
-        <ul className="expense-list">
-          {recent.map((e) => (
-            <ExpenseRow key={e.id} expense={e} showDate />
-          ))}
-        </ul>
-      </Card>
+      </div>
     </div>
   );
 }
 
+function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return 'Buenos días';
+  return hour >= 12 && hour < 19 ? 'Buenas tardes' : 'Buenas noches';
+}
+
 function HomeHeader() {
+  const now = new Date();
   return (
     <header className="home-header">
-      <h1>
-        Smart<span>Gastos</span>
-      </h1>
+      <div className="home-brand">
+        <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} width="36" height="36" alt="" />
+        SmartGastos
+        <span className="home-date">{now.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+      </div>
+      <h1>{greeting(now.getHours())}</h1>
     </header>
+  );
+}
+
+interface StatCardProps {
+  tone: 'lilac' | 'lime' | 'coral' | 'sky';
+  icon: ReactNode;
+  label: string;
+  value: string;
+  detail: string;
+}
+
+function StatCard({ tone, icon, label, value, detail }: StatCardProps) {
+  return (
+    <div className={`stat-card tone-${tone}`}>
+      <div className="stat-top">
+        <span className="disc disc-small" aria-hidden="true">
+          {icon}
+        </span>
+      </div>
+      <span className="stat-label">{label}</span>
+      <div className="stat-value">
+        <BigNumber value={value} />
+      </div>
+      <span className="stat-detail">{detail}</span>
+    </div>
   );
 }
 
@@ -205,7 +248,9 @@ function PendingRecurringCard() {
 function BudgetTeaser({ hasBudgets }: { hasBudgets: boolean }) {
   return (
     <a href={`#${ROUTES.budgets}`} className="teaser">
-      <Icon name="target" />
+      <span className="disc" aria-hidden="true">
+        <Icon name="target" />
+      </span>
       <span>
         <strong>{hasBudgets ? 'Tus presupuestos están desactivados' : 'Controla tus límites'}</strong>
         <span>{hasBudgets ? 'Actívalos para ver tu avance aquí.' : 'Crea un presupuesto mensual y recibe alertas al acercarte.'}</span>

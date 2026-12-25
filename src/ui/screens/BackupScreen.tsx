@@ -57,20 +57,36 @@ export function BackupScreen() {
   return (
     <div className="screen">
       <ScreenHeader title="Respaldo de datos" back={ROUTES.more} />
-      <Card title="Exportar respaldo">
-        <p className="card-note">
-          Descarga un archivo JSON con tus {data.expenses.length} gastos y toda la configuración: categorías, cuentas, métodos,
-          presupuestos, gastos recurrentes y vocabulario. Sirve para restaurar o pasar tus datos a otro dispositivo.
-        </p>
+      <Card>
+        <div className="card-lead">
+          <span className="disc" style={{ background: 'var(--mint)', color: 'var(--on-block)' }} aria-hidden="true">
+            <Icon name="download" />
+          </span>
+          <div>
+            <h2>Exportar respaldo</h2>
+            <p className="card-note">
+              Descarga un archivo JSON con tus {data.expenses.length} gastos y toda la configuración: categorías, cuentas, métodos,
+              presupuestos, gastos recurrentes y vocabulario. Sirve para restaurar o pasar tus datos a otro dispositivo.
+            </p>
+          </div>
+        </div>
         <button type="button" className="button button-primary button-block" onClick={exportData}>
           <Icon name="download" size={18} /> Exportar JSON
         </button>
       </Card>
-      <Card title="Importar respaldo">
-        <p className="card-note">
-          Restaura un respaldo de SmartGastos (de cualquier versión). Se valida completo antes de importar y los datos actuales se
-          reemplazan por completo.
-        </p>
+      <Card>
+        <div className="card-lead">
+          <span className="disc" style={{ background: 'var(--lilac)', color: 'var(--on-block)' }} aria-hidden="true">
+            <Icon name="upload" />
+          </span>
+          <div>
+            <h2>Importar respaldo</h2>
+            <p className="card-note">
+              Restaura un respaldo de SmartGastos (de cualquier versión). Se valida completo antes de importar y los datos actuales se
+              reemplazan por completo.
+            </p>
+          </div>
+        </div>
         <input
           ref={fileRef}
           type="file"
@@ -84,11 +100,19 @@ export function BackupScreen() {
           <Icon name="upload" size={18} /> {busy ? 'Importando…' : 'Importar JSON'}
         </button>
       </Card>
-      <Card title="Hoja de cálculo">
-        <p className="card-note">
-          Exporta todos tus gastos a CSV para abrirlos en Excel o Google Sheets. Para exportar solo un período o una categoría, usa
-          el botón CSV en Gastos después de filtrar. El CSV no sirve para restaurar.
-        </p>
+      <Card>
+        <div className="card-lead">
+          <span className="disc" style={{ background: 'var(--sky)', color: 'var(--on-block)' }} aria-hidden="true">
+            <Icon name="file" />
+          </span>
+          <div>
+            <h2>Hoja de cálculo</h2>
+            <p className="card-note">
+              Exporta todos tus gastos a CSV para abrirlos en Excel o Google Sheets. Para exportar solo un período o una categoría, usa
+              el botón CSV en Gastos después de filtrar. El CSV no sirve para restaurar.
+            </p>
+          </div>
+        </div>
         <button type="button" className="button button-secondary button-block" disabled={data.expenses.length === 0} onClick={() => setExportingCsv(true)}>
           <Icon name="file" size={18} /> Exportar CSV
         </button>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { activeBudgetStatuses } from '../domain/budgets';
 import { analyzePeriod, type GroupTotal } from '../domain/stats';
+import { accentFor } from '../ui/components/accent';
 import { useApp } from './AppContext';
 import { useLookups } from './useLookups';
 
@@ -26,8 +27,6 @@ export interface BreakdownRow {
   share: number;
 }
 
-const NEUTRAL = '#0f766e';
-
 /** Convierte totales agrupados en filas listas para mostrar (categorías, cuentas, métodos). */
 export function useBreakdownRows() {
   const lookups = useLookups();
@@ -41,12 +40,12 @@ export function useBreakdownRows() {
       accounts: (groups: GroupTotal[]): BreakdownRow[] =>
         groups.map((g) => {
           const a = lookups.account(g.id);
-          return { id: g.id, label: a?.name ?? 'Eliminada', icon: a?.icon ?? 'help', color: NEUTRAL, value: g.total, count: g.count, share: g.share };
+          return { id: g.id, label: a?.name ?? 'Eliminada', icon: a?.icon ?? 'help', color: accentFor(g.id), value: g.total, count: g.count, share: g.share };
         }),
       paymentMethods: (groups: GroupTotal[]): BreakdownRow[] =>
         groups.map((g) => {
           const m = lookups.paymentMethod(g.id);
-          return { id: g.id, label: m?.name ?? 'Eliminado', icon: m?.icon ?? 'help', color: NEUTRAL, value: g.total, count: g.count, share: g.share };
+          return { id: g.id, label: m?.name ?? 'Eliminado', icon: m?.icon ?? 'help', color: accentFor(g.id), value: g.total, count: g.count, share: g.share };
         }),
     }),
     [lookups],

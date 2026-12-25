@@ -32,7 +32,7 @@ export default defineConfig({
         scope: base,
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#f4f6f8',
+        background_color: '#e9f2ec',
         theme_color: '#0f766e',
         icons: [
           { src: `${base}icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
@@ -42,7 +42,7 @@ export default defineConfig({
         shortcuts: [{ name: 'Nuevo gasto', short_name: 'Nuevo', url: `${base}#/nuevo` }],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: `${base}index.html`,
         cleanupOutdatedCaches: true,
       },

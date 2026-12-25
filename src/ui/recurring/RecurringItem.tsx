@@ -3,7 +3,7 @@ import { useRecurringActions } from '../../app/useRecurringActions';
 import { formatShortDate } from '../../domain/dates';
 import { formatCOP } from '../../domain/money';
 import { RECURRING_FREQUENCY_LABELS, recurringDueText, type RecurringStatus } from '../../domain/recurring';
-import { EntityIcon } from '../components/EntityIcon';
+import { IconDisc } from '../components/IconDisc';
 
 /** Fila de un recurrente: nombre, valor, fecha y, si ya venció, acciones para registrarlo u omitirlo. */
 export function RecurringItem({ status, onEdit }: { status: RecurringStatus; onEdit?: () => void }) {
@@ -15,9 +15,7 @@ export function RecurringItem({ status, onEdit }: { status: RecurringStatus; onE
 
   const main = (
     <>
-      <span className="expense-icon" style={{ background: `${category.color}22`, ['--icon-color' as string]: category.color }} aria-hidden="true">
-        <EntityIcon icon={category.icon} className="entity-icon" />
-      </span>
+      <IconDisc icon={category.icon} color={category.color} className="expense-icon" />
       <span className="expense-main">
         <span className="expense-desc">
           {onEdit && <span className="sr-only">Editar </span>}

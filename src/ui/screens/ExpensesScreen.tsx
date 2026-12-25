@@ -160,8 +160,10 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
 
       <div className="results-bar">
         <p className="results-summary" data-testid="results-summary" aria-live="polite">
-          {results.length} {results.length === 1 ? 'gasto' : 'gastos'} · {formatCOP(total)}
-          {effectiveFilter.range && <span className="muted"> · {formatRange(effectiveFilter.range)}</span>}
+          {results.length} {results.length === 1 ? 'gasto' : 'gastos'}
+          <span className="sr-only"> · </span>
+          <strong className="results-total">{formatCOP(total)}</strong>
+          {effectiveFilter.range && <span className="muted">· {formatRange(effectiveFilter.range)}</span>}
         </p>
         {results.length > 0 && (
           <button type="button" className="button button-secondary button-small" onClick={() => setExporting(true)}>
@@ -199,7 +201,7 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
               <span>{formatDayHeader(g.date, today)}</span>
               <span>{formatCOP(g.total)}</span>
             </h2>
-            <ul className="expense-list card">
+            <ul className="expense-list">
               {g.items.map((e) => (
                 <ExpenseRow key={e.id} expense={e} />
               ))}
@@ -207,7 +209,7 @@ export function ExpensesScreen({ params }: { params: URLSearchParams }) {
           </section>
         ))
       ) : (
-        <ul className="expense-list card">
+        <ul className="expense-list">
           {results.map((e) => (
             <ExpenseRow key={e.id} expense={e} showDate />
           ))}

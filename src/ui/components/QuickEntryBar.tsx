@@ -70,19 +70,21 @@ export function QuickEntryBar() {
           enterKeyHint="go"
           autoComplete="off"
         />
-        <button type="submit" className="button button-primary button-small" disabled={busy}>
-          {complete ? 'Guardar' : 'Registrar'}
-        </button>
       </div>
-      {result && (
-        <p className="quick-hint" data-testid="quick-hint">
-          {complete
+      <div className="quick-foot">
+        <p className={`quick-hint${complete ? ' ready' : ''}`} data-testid="quick-hint">
+          {!result
+            ? 'Escribe el valor, qué fue y con qué pagaste.'
+            : complete
             ? `Se guardará: ${result.matches.filter((m) => m.field !== 'date').map((m) => m.label).join(' · ')}`
             : result.ambiguities.length
               ? 'Hay datos por confirmar: se abrirá el formulario.'
               : 'Completarás los datos que falten en el formulario.'}
         </p>
-      )}
+        <button type="submit" className="button" disabled={busy}>
+          {complete ? 'Guardar' : 'Registrar'}
+        </button>
+      </div>
     </form>
   );
 }

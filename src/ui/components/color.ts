@@ -9,11 +9,12 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const DARK_TEXT = '#0f172a';
+/** Tinta de la marca (`--on-block`). */
+export const INK = '#0a1f19';
 const LIGHT_TEXT = '#ffffff';
 
 /** Color de texto (oscuro o blanco) con mejor contraste sobre un fondo `#rrggbb`. */
 export function readableTextOn(background: string): string {
   if (!/^#[0-9a-f]{6}$/i.test(background)) return LIGHT_TEXT;
-  return contrastRatio(background, DARK_TEXT) >= contrastRatio(background, LIGHT_TEXT) ? DARK_TEXT : LIGHT_TEXT;
+  return contrastRatio(background, INK) >= contrastRatio(background, LIGHT_TEXT) ? INK : LIGHT_TEXT;
 }

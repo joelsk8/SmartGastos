@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { BreakdownRow } from '../../app/useAnalysis';
 import type { BudgetLevel } from '../../domain/budgets';
-import { formatMonth, formatShortDate } from '../../domain/dates';
+import { formatMonth, formatShortDate, WEEKDAY_SHORT, weekdayIndex } from '../../domain/dates';
 import { formatCOP, formatCompactCOP } from '../../domain/money';
 import type { Granularity, SeriesPoint } from '../../domain/stats';
-import { EntityIcon } from './EntityIcon';
+import { BigNumber } from './BigNumber';
+import { IconDisc } from './IconDisc';
 
 export interface Segment {
   id: string;
@@ -13,20 +14,41 @@ export interface Segment {
   color: string;
 }
 
+const MAX_SEGMENTS = 5;
+
+/** Deja las partes principales y agrupa el resto, para que el gráfico se lea de un vistazo. */
+export function foldSegments(segments: Segment[]): Segment[] {
+  if (segments.length <= MAX_SEGMENTS + 1) return segments;
+  const rest = segments.slice(MAX_SEGMENTS).reduce((sum, s) => sum + s.value, 0);
+  return [...segments.slice(0, MAX_SEGMENTS), { id: 'rest', label: 'Otras categorías', value: rest, color: 'var(--text-muted)' }];
+}
+
+/** Franja horizontal proporcional. Decorativa: la lista que la acompaña trae los valores. */
+export function ShareBar({ segments }: { segments: Segment[] }) {
+  return (
+    <div className="share-bar" aria-hidden="true">
+      {foldSegments(segments).map((s) => (
+        <span key={s.id} title={`${s.label}: ${formatCOP(s.value)}`} style={{ flexGrow: s.value, flexBasis: 0, '--c': s.color } as CSSProperties} />
+      ))}
+    </div>
+  );
+}
+
 /** Gráfico de dona en SVG puro. */
-export function DonutChart({ segments, centerLabel, centerValue }: { segments: Segment[]; centerLabel: string; centerValue: string }) {
-  const radius = 60;
+export function DonutChart({ segments: all, centerLabel, centerValue }: { segments: Segment[]; centerLabel: string; centerValue: string }) {
+  const segments = foldSegments(all);
+  const radius = 64;
   const circumference = 2 * Math.PI * radius;
   const total = segments.reduce((sum, s) => sum + s.value, 0);
   let offset = 0;
   return (
     <div className="donut">
       <svg viewBox="0 0 160 160" role="img" aria-label={`Distribución por categoría: ${centerValue}`}>
-        <circle cx="80" cy="80" r={radius} fill="none" stroke="var(--surface-muted)" strokeWidth="22" />
+        <circle cx="80" cy="80" r={radius} fill="none" stroke="var(--surface-muted)" strokeWidth="20" />
         {total > 0 &&
           segments.map((s) => {
             const length = (s.value / total) * circumference;
-            const dash = `${Math.max(length - (segments.length > 1 ? 1.5 : 0), 0)} ${circumference}`;
+            const dash = `${Math.max(length - (segments.length > 1 ? 2 : 0), 0)} ${circumference}`;
             const circle = (
               <circle
                 key={s.id}
@@ -35,7 +57,7 @@ export function DonutChart({ segments, centerLabel, centerValue }: { segments: S
                 r={radius}
                 fill="none"
                 stroke={s.color}
-                strokeWidth="22"
+                strokeWidth="20"
                 strokeDasharray={dash}
                 strokeDashoffset={-offset}
                 transform="rotate(-90 80 80)"
@@ -49,7 +71,7 @@ export function DonutChart({ segments, centerLabel, centerValue }: { segments: S
       </svg>
       <div className="donut-center">
         <span>{centerLabel}</span>
-        <strong>{centerValue}</strong>
+        <BigNumber value={centerValue} />
       </div>
     </div>
   );
@@ -66,12 +88,14 @@ export interface Bar {
 }
 
 /** Barras verticales genéricas en CSS, con línea de referencia opcional. */
-export function BarChart({ bars, reference, ariaLabel }: { bars: Bar[]; reference?: { value: number; label: string }; ariaLabel: string }) {
+export function BarChart({ bars, reference, ariaLabel, labelAll = false }: { bars: Bar[]; reference?: { value: number; label: string }; ariaLabel: string; labelAll?: boolean }) {
+  // Al pasar o tocar una barra, su valor reemplaza la referencia del máximo.
+  const [active, setActive] = useState<string | null>(null);
   const max = Math.max(...bars.map((b) => b.value), reference?.value ?? 0, 0);
   const pct = (value: number) => (max > 0 ? (value / max) * 100 : 0);
   const withValue = bars.filter((b) => b.value > 0);
   return (
-    <div className="bar-chart">
+    <div className={`bar-chart${labelAll ? ' bar-chart-even' : ''}`}>
       {/* Alternativa textual: los lectores de pantalla leen la tabla en lugar de las barras. */}
       <table className="sr-only">
         <caption>
@@ -88,16 +112,14 @@ export function BarChart({ bars, reference, ariaLabel }: { bars: Bar[]; referenc
         </tbody>
       </table>
       <div className="bar-chart-max" aria-hidden="true">
-        {max > 0 ? formatCompactCOP(max) : ''}
+        {bars.find((b) => b.key === active)?.title ?? (max > 0 ? [`Máx. ${formatCompactCOP(max)}`, reference?.label].filter(Boolean).join(' · ') : '')}
       </div>
-      <div className="bar-chart-bars" aria-hidden="true">
+      <div className="bar-chart-bars" aria-hidden="true" onPointerLeave={() => setActive(null)}>
         {reference && reference.value > 0 && (
-          <div className="bar-chart-reference" style={{ bottom: `${pct(reference.value)}%` }}>
-            <span>{reference.label}</span>
-          </div>
+          <div className="bar-chart-reference" style={{ bottom: `${pct(reference.value)}%` }} />
         )}
         {bars.map((b, i) => (
-          <div key={b.key} className="bar-chart-col" title={b.title}>
+          <div key={b.key} className={`bar-chart-col${b.key === active ? ' active' : ''}`} onPointerEnter={() => setActive(b.key)}>
             <div
               className={`bar-chart-bar${b.highlight ? ' highlight' : ''}`}
               style={{ height: `${Math.max(pct(b.value), b.value > 0 ? 2 : 0)}%` }}
@@ -117,7 +139,7 @@ export function EvolutionChart({ series, granularity, today }: { series: SeriesP
     const only = series[0];
     return <p className="chart-single">{only ? `${label(only.key)}: ${formatCOP(only.total)}` : null}</p>;
   }
-  const labelEvery = Math.max(1, Math.ceil(series.length / 7));
+  const labelEvery = Math.max(1, Math.ceil(series.length / 4));
   const withSpend = series.filter((p) => p.total > 0);
   const average = withSpend.length ? Math.round(withSpend.reduce((s, p) => s + p.total, 0) / withSpend.length) : 0;
   const currentKey = today ? (granularity === 'day' ? today : today.slice(0, 7)) : '';
@@ -135,6 +157,45 @@ export function EvolutionChart({ series, granularity, today }: { series: SeriesP
       }))}
       reference={withSpend.length > 1 ? { value: average, label: `Prom. ${formatCompactCOP(average)}` } : undefined}
     />
+  );
+}
+
+/** Calendario del período: a más gasto en el día, color más intenso. */
+export function SpendCalendar({ series, today }: { series: SeriesPoint[]; today: string }) {
+  const spent = series.filter((p) => p.total > 0).map((p) => p.total).sort((a, b) => a - b);
+  // Por posición y no por valor: un arriendo no debe dejar el resto de los días sin color.
+  const level = (total: number) => (total > 0 ? Math.ceil(((spent.lastIndexOf(total) + 1) / spent.length) * 4) : 0);
+  const best = series.reduce<SeriesPoint | null>((top, p) => (p.total > (top?.total ?? 0) ? p : top), null);
+  const free = series.filter((p) => p.total === 0 && p.key <= today).length;
+  return (
+    <>
+      <div className="heatmap" aria-hidden="true">
+        {WEEKDAY_SHORT.map((d) => (
+          <span key={d} className="heat-head">
+            {d}
+          </span>
+        ))}
+        {series.map((p, i) => (
+          <span
+            key={p.key}
+            className={`heat-cell heat-${level(p.total)}`}
+            title={`${formatShortDate(p.key)}: ${formatCOP(p.total)}`}
+            style={i === 0 ? { gridColumnStart: weekdayIndex(p.key) + 1 } : undefined}
+          >
+            {Number(p.key.slice(8))}
+          </span>
+        ))}
+      </div>
+      <div className="heat-legend" aria-hidden="true">
+        Menos <i className="heat-1" /> <i className="heat-2" /> <i className="heat-3" /> <i className="heat-4" /> Más
+      </div>
+      {best && (
+        <p className="card-note">
+          Tu día más alto fue el <strong>{formatShortDate(best.key)}</strong> con <strong>{formatCOP(best.total)}</strong>.{' '}
+          {free > 0 && `${free} ${free === 1 ? 'día' : 'días'} sin gastos.`}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -172,20 +233,21 @@ export function BreakdownList({ rows, extra }: { rows: BreakdownRow[]; extra?: (
     <ul className="breakdown">
       {rows.map((r) => (
         <li key={r.id}>
-          <div className="breakdown-head">
-            <span className="breakdown-name">
-              <EntityIcon icon={r.icon} size={16} fallback="help" color={r.color} className="breakdown-icon entity-icon" /> {r.label}
-            </span>
-            <span className="breakdown-value">{formatCOP(r.value)}</span>
-          </div>
-          <div className="breakdown-track">
-            <div className="breakdown-fill" style={{ width: `${r.share * 100}%`, background: r.color }} />
-          </div>
-          <div className="breakdown-meta">
-            <span>
-              {Math.round(r.share * 100)}% · {r.count} {r.count === 1 ? 'gasto' : 'gastos'}
-            </span>
-            {extra?.(r)}
+          <IconDisc icon={r.icon} color={r.color} fallback="help" />
+          <div className="breakdown-body">
+            <div className="breakdown-head">
+              <span className="breakdown-name">{r.label}</span>
+              <span className="breakdown-value">{formatCOP(r.value)}</span>
+            </div>
+            <div className="breakdown-track">
+              <div className="breakdown-fill" style={{ width: `${r.share * 100}%`, '--c': r.color } as CSSProperties} />
+            </div>
+            <div className="breakdown-meta">
+              <span>
+                {Math.round(r.share * 100)}% · {r.count} {r.count === 1 ? 'gasto' : 'gastos'}
+              </span>
+              {extra?.(r)}
+            </div>
           </div>
         </li>
       ))}

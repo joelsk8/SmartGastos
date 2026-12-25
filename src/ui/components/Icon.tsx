@@ -1,6 +1,7 @@
 import {
   Archive,
   ArchiveX,
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
   ChartColumn,
@@ -30,6 +31,7 @@ import {
   Tags,
   Target,
   Trash,
+  TrendingUp,
   TriangleExclamationPoint,
   Upload,
   Wallet,
@@ -76,6 +78,8 @@ const ICONS = {
   hand: Hand,
   piggyBank: PiggyBank,
   settings: Settings,
+  trending: TrendingUp,
+  arrowUp: ArrowUpRight,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

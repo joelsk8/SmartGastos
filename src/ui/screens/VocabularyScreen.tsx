@@ -6,9 +6,9 @@ import { errorMessage, ValidationError, type FieldErrors } from '../../domain/er
 import { quickEntryParser } from '../../domain/quickEntry';
 import type { VocabularyTerm } from '../../domain/types';
 import { normalizeTerm, VOCABULARY_LIMITS, vocabularyTarget } from '../../domain/vocabulary';
-import { EntityIcon } from '../components/EntityIcon';
 import { EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
+import { IconDisc } from '../components/IconDisc';
 import { Card, ScreenHeader } from '../components/ScreenHeader';
 import { Sheet } from '../components/Sheet';
 
@@ -55,33 +55,29 @@ export function VocabularyScreen() {
               <input type="search" placeholder="Buscar palabra" aria-label="Buscar palabra" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
           )}
-          <Card>
-            {terms.length === 0 ? (
-              <p className="card-note">Ninguna palabra coincide con “{query}”.</p>
-            ) : (
-              <ul className="entry-list" aria-label="Palabras propias">
-                {terms.map((t) => {
-                  const category = lookups.category(t.categoryId);
-                  return (
-                    <li key={t.id}>
-                      <button type="button" className="entry-row" onClick={() => setEditing(t)}>
-                        <span className="entry-icon" style={{ background: `${category.color}22`, ['--icon-color' as string]: category.color }} aria-hidden="true">
-                          <EntityIcon icon={category.icon} className="entity-icon" />
+          {terms.length === 0 ? (
+            <p className="card-note">Ninguna palabra coincide con “{query}”.</p>
+          ) : (
+            <ul className="entry-list" aria-label="Palabras propias">
+              {terms.map((t) => {
+                const category = lookups.category(t.categoryId);
+                return (
+                  <li key={t.id}>
+                    <button type="button" className="entry-row" onClick={() => setEditing(t)}>
+                      <IconDisc icon={category.icon} color={category.color} className="entry-icon" />
+                      <span className="entry-main">
+                        <span className="entry-name">
+                          <span className="sr-only">Editar </span>“{t.term}”
                         </span>
-                        <span className="entry-main">
-                          <span className="entry-name">
-                            <span className="sr-only">Editar </span>“{t.term}”
-                          </span>
-                          <span className="entry-detail">→ {vocabularyTarget(t, data)}</span>
-                        </span>
-                        <Icon name="chevronRight" size={18} className="entry-chevron" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
+                        <span className="entry-detail">→ {vocabularyTarget(t, data)}</span>
+                      </span>
+                      <Icon name="chevronRight" size={18} className="entry-chevron" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </>
       )}
 

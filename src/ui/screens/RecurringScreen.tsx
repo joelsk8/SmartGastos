@@ -7,6 +7,7 @@ import { formatCOP } from '../../domain/money';
 import { RECURRING_FREQUENCIES, RECURRING_FREQUENCY_LABELS, recurringStatus } from '../../domain/recurring';
 import type { ID, RecurringExpense, RecurringFrequency, RecurringInput } from '../../domain/types';
 import { LIMITS } from '../../domain/validation';
+import { BigNumber } from '../components/BigNumber';
 import { AmountField } from '../components/AmountField';
 import { ChipGroup } from '../components/ChipGroup';
 import { EmptyState } from '../components/Feedback';
@@ -58,7 +59,16 @@ export function RecurringScreen() {
       ) : (
         <>
           {active.length > 0 && (
-            <Card title="Activos" action={<span className="muted">≈ {formatCOP(monthlyEquivalent(active.map((s) => s.recurring)))}/mes</span>}>
+            <section className="hero hero-contrast" aria-label="Compromiso mensual">
+              <span className="hero-label">Compromiso mensual</span>
+              <BigNumber value={`≈ ${formatCOP(monthlyEquivalent(active.map((s) => s.recurring)))}`} />
+              <span className="hero-compare">
+                Suma de {active.length} {active.length === 1 ? 'pago activo' : 'pagos activos'}, calculada por mes
+              </span>
+            </section>
+          )}
+          {active.length > 0 && (
+            <Card title="Activos">
               <ul className="expense-list">
                 {active.map((s) => (
                   <RecurringItem key={s.recurring.id} status={s} onEdit={() => setEditing(s.recurring)} />

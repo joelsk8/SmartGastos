@@ -19,7 +19,7 @@ Aplicación personal para **registrar y analizar gastos**. Es una PWA instalable
   - Los gastos generados muestran un ícono y su origen.
 - **Inicio**: total, promedios, máximo, categoría principal, comparación con el período anterior, proyección, pagos recurrentes pendientes, presupuestos, distribución, evolución y gastos recientes.
 - **Historial**: búsqueda sin importar tildes, filtros por período, categoría, cuenta y método, orden y agrupación por día. Los filtros también van en la URL (`#/gastos?categoria=…`).
-- **Análisis**: ranking de categorías y subcategorías, evolución, día de la semana, cuentas, métodos, gastos más altos y más frecuentes.
+- **Análisis**: ranking de categorías y subcategorías, evolución, calendario de días de mayor gasto, día de la semana, cuentas, métodos, gastos más altos y más frecuentes.
 - **Presupuestos**: semanales, mensuales o anuales, en total o por categoría. Avisan al 80 % y al superar el límite.
 - **Administración**: categorías (con ícono, color y subcategorías), cuentas (incluida Nu) y métodos. Los íconos son de Lucide; los emojis guardados por versiones anteriores se muestran como su ícono equivalente. Lo que está en uso (por gastos o recurrentes) se **archiva** en lugar de eliminarse.
 - **Respaldo JSON y exportación CSV**: ver más abajo.
@@ -77,7 +77,17 @@ src/
 e2e/               Pruebas Playwright
 ```
 
-La UI nunca toca IndexedDB directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las dependencias de ejecución son `react`, `react-dom`, `idb` y `lucide-react` (íconos SVG empaquetados en el build, sin servicios externos). Los gráficos son SVG o CSS propios.
+La UI nunca toca IndexedDB directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las dependencias de ejecución son `react`, `react-dom`, `idb`, `lucide-react` (íconos SVG) y `@fontsource-variable/onest` (tipografía), todas empaquetadas en el build, sin servicios externos. Los gráficos son SVG o CSS propios.
+
+## Sistema visual
+
+Todo parte de los tokens al inicio de `src/styles.css`; las pantallas no definen colores propios.
+
+- **Color**: tinta verde-negra y menta como identidad; lima, coral, ámbar, cielo y lila para bloques de datos, siempre con texto tinta. El tema claro y el oscuro (según el sistema) tienen valores propios para fondos, superficies, gráficos y estados.
+- **Tipografía**: Onest variable, empaquetada en el build y en la caché offline. `BigNumber` ajusta cada cifra al ancho disponible.
+- **Piezas**: bloque principal con muesca (`.hero` y `.notch`), bloques de métricas (`.stat-card`), discos de ícono (`IconDisc`), tarjetas de billetera (`WalletCard`) y medidor segmentado (`ProgressBar`).
+- **Cuentas y métodos**: no guardan color; `accent.ts` les asigna uno estable según su id.
+- **Navegación**: píldora inferior en celular y tableta; barra lateral desde 1024 px.
 
 ## Almacenamiento local y migraciones
 

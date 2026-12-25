@@ -9,6 +9,7 @@ export function Toasts() {
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.tone}`} role={t.tone === 'error' ? 'alert' : undefined}>
+          <Icon name={t.tone === 'success' ? 'check' : 'alert'} size={20} className="toast-icon" />
           <span className="toast-message">{t.message}</span>
           {t.action && (
             <button
@@ -59,8 +60,13 @@ export function ConfirmDialog() {
 export function EmptyState({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="empty-state">
-      <span className="empty-icon" aria-hidden="true">
-        <Icon name={icon} size={36} />
+      <span className="empty-art" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <span className="disc">
+          <Icon name={icon} size={28} />
+        </span>
       </span>
       <p className="empty-title">{title}</p>
       {children}

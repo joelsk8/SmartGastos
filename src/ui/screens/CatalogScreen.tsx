@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useApp } from '../../app/AppContext';
 import { ROUTES } from '../../app/router';
+import { useLookups } from '../../app/useLookups';
 import type { CatalogRepository } from '../../data/catalogRepository';
 import type { CatalogEntry } from '../../domain/types';
 import { EntryForm } from '../catalog/EntryForm';
-import { EntryRow } from '../catalog/EntryRow';
+import { WalletCard } from '../catalog/EntryRow';
 import { useCatalogActions } from '../catalog/useCatalogActions';
+import { accentFor } from '../components/accent';
 import { ACCOUNT_ICON_KEYS, METHOD_ICON_KEYS, type EntityIconKey } from '../components/EntityIcon';
 import { Icon } from '../components/Icon';
-import { Card, ScreenHeader } from '../components/ScreenHeader';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { Sheet } from '../components/Sheet';
 
 export type CatalogKind = 'accounts' | 'paymentMethods';
@@ -41,6 +43,7 @@ type Editing = (CatalogEntry & { defaultPaymentMethodId?: string | null }) | 'ne
 export function CatalogScreen({ kind }: { kind: CatalogKind }) {
   const { data, repos, refresh, notify } = useApp();
   const { run, removeOrArchive } = useCatalogActions();
+  const lookups = useLookups();
   const [editing, setEditing] = useState<Editing>(null);
   const config = CONFIG[kind];
   const repo: CatalogRepository = repos[kind];
@@ -49,10 +52,23 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
   const archived = items.filter((i) => i.archived);
   const current = editing === 'new' ? null : editing;
 
+  /** Las cuentas muestran el método que se elige solo al usarlas. */
+  const detailOf = (item: CatalogEntry & { defaultPaymentMethodId?: string | null }) =>
+    kind === 'accounts' ? (lookups.paymentMethod(item.defaultPaymentMethodId ?? '')?.name ?? 'Sin método fijo') : undefined;
+
   const renderList = (list: CatalogEntry[]) => (
-    <ul className="entry-list">
+    <ul className="wallet-grid">
       {list.map((item) => (
-        <EntryRow key={item.id} icon={item.icon} fallback={config.fallback} name={item.name} archived={item.archived} onClick={() => setEditing(item)} />
+        <WalletCard
+          key={item.id}
+          icon={item.icon}
+          fallback={config.fallback}
+          name={item.name}
+          detail={detailOf(item)}
+          color={accentFor(item.id)}
+          archived={item.archived}
+          onClick={() => setEditing(item)}
+        />
       ))}
     </ul>
   );
@@ -68,8 +84,13 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
           </button>
         }
       />
-      <Card>{renderList(active)}</Card>
-      {archived.length > 0 && <Card title="Archivados">{renderList(archived)}</Card>}
+      {renderList(active)}
+      {archived.length > 0 && (
+        <section>
+          <h2 className="section-title">Archivados</h2>
+          {renderList(archived)}
+        </section>
+      )}
 
       {editing && (
         <Sheet
