@@ -1,4 +1,4 @@
-import type { Account, Category, PaymentMethod } from './types';
+import type { Account, AccountKind, Category, PaymentMethod } from './types';
 import { normalizeText } from './text';
 
 interface CategorySeed {
@@ -97,11 +97,34 @@ export const SEED_ACCOUNT_DEFAULT_METHOD: Record<string, string> = {
   'acc-tarjeta-credito': 'pm-tarjeta-credito',
 };
 
+/** Nombres que representan a Nu, aunque el usuario haya creado la cuenta por su lado. */
+export const NU_NAMES: ReadonlySet<string> = new Set(['nu', 'nubank', 'nu bank', 'nu colombia']);
+
+/**
+ * Deduce si una cuenta anterior a v5 es una tarjeta de crédito: por su método por
+ * defecto, por llamarse "… crédito" o por ser Nu (salvo que use otro método).
+ */
+export function inferAccountKind(account: { name: string; defaultPaymentMethodId?: string | null }): AccountKind {
+  const name = normalizeText(account.name);
+  if (account.defaultPaymentMethodId === 'pm-tarjeta-credito') return 'credit';
+  if (/\bcredito\b/.test(name)) return 'credit';
+  return NU_NAMES.has(name) && !account.defaultPaymentMethodId ? 'credit' : 'asset';
+}
+
+/** Completa los campos de v5 en una cuenta anterior (migración de la base y de respaldos). */
+export function upgradeAccount(account: Omit<Account, 'kind' | 'initialBalance' | 'dueDay'> & Partial<Account>): Account {
+  return {
+    ...account,
+    kind: account.kind ?? inferAccountKind(account),
+    initialBalance: account.initialBalance ?? null,
+    dueDay: account.dueDay ?? null,
+  };
+}
+
 export function seedAccounts(now: string): Account[] {
-  return seedCatalog('acc', ACCOUNT_SEEDS, now).map((a) => ({
-    ...a,
-    defaultPaymentMethodId: SEED_ACCOUNT_DEFAULT_METHOD[a.id] ?? null,
-  }));
+  return seedCatalog('acc', ACCOUNT_SEEDS, now).map((a) =>
+    upgradeAccount({ ...a, defaultPaymentMethodId: SEED_ACCOUNT_DEFAULT_METHOD[a.id] ?? null }),
+  );
 }
 
 export function seedPaymentMethods(now: string): PaymentMethod[] {

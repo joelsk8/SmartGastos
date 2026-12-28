@@ -3,15 +3,23 @@ import { anchorDayOf, RECURRING_FREQUENCIES, validateRecurring } from './recurri
 import { DomainError } from './errors';
 import { isValidColor, validateExpense } from './validation';
 import { isValidISODate } from './dates';
+import { receivableStatus } from './ledger';
+import { MAX_AMOUNT } from './money';
+import { isValidDueDay, validateCardPayment, validateCollection, validateIncome, validateReceivable } from './moneyRecords';
+import { upgradeAccount } from './seed';
 import type {
   Account,
   Budget,
   BudgetPeriod,
+  CardPayment,
   Catalogs,
   Category,
   CatalogEntry,
+  Collection,
   Expense,
+  Income,
   PaymentMethod,
+  Receivable,
   RecurringExpense,
   RecurringFrequency,
   VocabularyTerm,
@@ -22,8 +30,9 @@ export const BACKUP_APP = 'SmartGastos';
 /**
  * v1: Fase 1. v2: presupuestos y método por defecto de las cuentas.
  * v3: vocabulario personal, gastos recurrentes y origen recurrente del gasto.
+ * v4: ingresos, pagos de tarjeta, por cobrar, cobros y tipo/saldo de las cuentas.
  */
-export const BACKUP_SCHEMA_VERSION = 3;
+export const BACKUP_SCHEMA_VERSION = 4;
 
 export interface BackupData {
   categories: Category[];
@@ -33,6 +42,10 @@ export interface BackupData {
   budgets: Budget[];
   vocabulary: VocabularyTerm[];
   recurring: RecurringExpense[];
+  incomes: Income[];
+  cardPayments: CardPayment[];
+  receivables: Receivable[];
+  collections: Collection[];
 }
 
 export interface BackupFile {
@@ -45,6 +58,9 @@ export interface BackupFile {
 export function createBackup(data: BackupData, now: Date = new Date()): BackupFile {
   return { app: BACKUP_APP, schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: now.toISOString(), data };
 }
+
+/** El saldo inicial compensa los movimientos ya registrados, así que puede superar el tope de un solo valor. */
+const MAX_INITIAL_BALANCE = MAX_AMOUNT * 1000;
 
 type Json = Record<string, unknown>;
 
@@ -105,7 +121,20 @@ function parseAccount(raw: unknown, methodIds: ReadonlySet<string>): Account {
   if (value !== undefined && value !== null && (!isString(value) || !methodIds.has(value))) {
     fail(`método por defecto inválido en la cuenta "${base.name}"`);
   }
-  return { ...base, defaultPaymentMethodId: (value as string | null | undefined) ?? null };
+  const { kind, initialBalance = null, dueDay = null } = raw as Json;
+  if (kind !== undefined && kind !== 'asset' && kind !== 'credit') fail(`tipo inválido en la cuenta "${base.name}"`);
+  if (initialBalance !== null && (!Number.isInteger(initialBalance) || Math.abs(initialBalance as number) > MAX_INITIAL_BALANCE)) {
+    fail(`saldo inválido en la cuenta "${base.name}"`);
+  }
+  if (!isValidDueDay(dueDay)) fail(`día de pago inválido en la cuenta "${base.name}"`);
+  // Las cuentas de respaldos anteriores a v4 no traen tipo: se deduce igual que al migrar la base.
+  return upgradeAccount({
+    ...base,
+    defaultPaymentMethodId: (value as string | null | undefined) ?? null,
+    kind,
+    initialBalance: initialBalance as number | null,
+    dueDay,
+  });
 }
 
 function parseBudget(raw: unknown): Budget {
@@ -188,6 +217,53 @@ function parseRecurring(raw: unknown): RecurringExpense {
   };
 }
 
+/** Lee un registro v4: comprueba tipos básicos; las reglas de negocio se validan después. */
+function parseRecord(raw: unknown, label: string, texts: readonly string[], optionalTexts: readonly string[] = []): Json & { id: string } {
+  if (!isObject(raw) || !isString(raw.id)) fail(`${label} sin id`);
+  for (const f of texts) if (!isString(raw[f])) fail(`campo "${f}" inválido en ${label} ${raw.id}`);
+  for (const f of optionalTexts) if (raw[f] !== null && raw[f] !== undefined && !isString(raw[f])) fail(`campo "${f}" inválido en ${label} ${raw.id}`);
+  if (typeof raw.amount !== 'number') fail(`valor inválido en ${label} ${raw.id}`);
+  const fields = Object.fromEntries([...texts, ...optionalTexts, 'amount'].map((f) => [f, raw[f] ?? null]));
+  return { id: raw.id, ...fields, ...parseAudit(raw, `${label} ${raw.id}`) };
+}
+
+function checkErrors(label: string, errors: Record<string, string>) {
+  const first = Object.values(errors)[0];
+  if (first) fail(`${label}: ${first}`);
+}
+
+/** Ingresos, pagos de tarjeta, por cobrar y cobros (v4). El propio registro es el original: acepta cuentas archivadas. */
+function parseMoneyRecords(data: Json, accounts: readonly Account[]) {
+  const incomes = requireArray(data, 'incomes').map(
+    (r) => parseRecord(r, 'el ingreso', ['description', 'date', 'accountId'], ['type']) as unknown as Income,
+  );
+  const cardPayments = requireArray(data, 'cardPayments').map(
+    (r) => parseRecord(r, 'el pago de tarjeta', ['cardId', 'accountId', 'date']) as unknown as CardPayment,
+  );
+  const receivables = requireArray(data, 'receivables').map(
+    (r) => parseRecord(r, 'el dinero por cobrar', ['person', 'concept', 'date'], ['accountId', 'sourceAccountId']) as unknown as Receivable,
+  );
+  const collections = requireArray(data, 'collections').map(
+    (r) => parseRecord(r, 'el cobro', ['receivableId', 'accountId', 'date']) as unknown as Collection,
+  );
+  checkUniqueIds(incomes, 'ingresos');
+  checkUniqueIds(cardPayments, 'pagos de tarjeta');
+  checkUniqueIds(receivables, 'por cobrar');
+  checkUniqueIds(collections, 'cobros');
+
+  for (const i of incomes) checkErrors(`ingreso "${i.description || i.id}"`, validateIncome(i, accounts, i));
+  for (const p of cardPayments) checkErrors(`pago de tarjeta ${p.id}`, validateCardPayment(p, accounts, null, p));
+  for (const r of receivables) checkErrors(`por cobrar "${r.person || r.id}"`, validateReceivable(r, accounts, 0, r));
+  const byId = new Map(receivables.map((r) => [r.id, r]));
+  collections.forEach((c, i) => {
+    const receivable = byId.get(c.receivableId);
+    if (!receivable) fail(`el cobro ${c.id} no corresponde a ningún dinero por cobrar`);
+    const { pending } = receivableStatus(receivable, collections.slice(0, i));
+    checkErrors(`cobro ${c.id}`, validateCollection(c, accounts, pending, c));
+  });
+  return { incomes, cardPayments, receivables, collections };
+}
+
 /** Valida completamente un respaldo (estructura y referencias) antes de importarlo. */
 export function parseBackup(input: unknown): BackupFile {
   if (!isObject(input) || input.app !== BACKUP_APP) fail('no es un archivo de SmartGastos');
@@ -244,10 +320,16 @@ export function parseBackup(input: unknown): BackupFile {
     if (first) fail(`recurrente "${r.description || r.id}": ${first}`);
   }
 
+  // Los respaldos anteriores a v4 no tienen ingresos, pagos ni dinero por cobrar.
+  const money =
+    input.schemaVersion >= 4
+      ? parseMoneyRecords(data, catalogs.accounts)
+      : { incomes: [], cardPayments: [], receivables: [], collections: [] };
+
   return {
     app: BACKUP_APP,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: isString(input.exportedAt) ? input.exportedAt : '',
-    data: { ...catalogs, expenses, budgets, vocabulary, recurring },
+    data: { ...catalogs, expenses, budgets, vocabulary, recurring, ...money },
   };
 }

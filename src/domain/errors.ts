@@ -16,11 +16,11 @@ export class ValidationError extends DomainError {
   }
 }
 
-/** Se intentó eliminar un elemento que todavía tiene gastos asociados. */
+/** Se intentó eliminar un elemento que todavía tiene gastos u otros movimientos asociados. */
 export class InUseError extends DomainError {
   constructor(public readonly usage: number) {
     super(
-      `No se puede eliminar: tiene ${usage} ${usage === 1 ? 'gasto asociado' : 'gastos asociados'}. Puedes archivarlo.`,
+      `No se puede eliminar: tiene ${usage} ${usage === 1 ? 'registro asociado' : 'registros asociados'}. Puedes archivarlo.`,
     );
     this.name = 'InUseError';
   }

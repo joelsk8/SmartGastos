@@ -1,6 +1,7 @@
 import {
   Archive,
   ArchiveX,
+  ArrowDownLeft,
   ArrowUpRight,
   BookOpen,
   CalendarDays,
@@ -16,6 +17,7 @@ import {
   FileSpreadsheet,
   Funnel,
   Hand,
+  HandCoins,
   House,
   List,
   PiggyBank,
@@ -80,6 +82,8 @@ const ICONS = {
   settings: Settings,
   trending: TrendingUp,
   arrowUp: ArrowUpRight,
+  arrowDown: ArrowDownLeft,
+  handCoins: HandCoins,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

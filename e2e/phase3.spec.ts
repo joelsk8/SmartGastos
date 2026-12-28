@@ -226,7 +226,7 @@ test('el respaldo JSON incluye vocabulario y recurrentes', async ({ page }) => {
   await page.getByRole('button', { name: 'Exportar JSON' }).click();
   const path = (await (await downloadPromise).path())!;
   const json = JSON.parse(await readFile(path, 'utf8'));
-  expect(json.schemaVersion).toBe(3);
+  expect(json.schemaVersion).toBe(4);
   expect(json.data.vocabulary).toHaveLength(1);
   expect(json.data.recurring).toHaveLength(1);
 

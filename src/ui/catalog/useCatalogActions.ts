@@ -29,7 +29,7 @@ export function useCatalogActions() {
   );
 
   /**
-   * Si el elemento tiene gastos, ofrece archivarlo (conserva el historial);
+   * Si el elemento tiene registros, ofrece archivarlo (conserva el historial);
    * si no, pide confirmación y lo elimina definitivamente.
    */
   const removeOrArchive = useCallback(
@@ -38,7 +38,7 @@ export function useCatalogActions() {
       if (count > 0) {
         const ok = await confirm({
           title: 'No se puede eliminar',
-          message: `"${name}" tiene ${count} ${count === 1 ? 'gasto asociado' : 'gastos asociados'}. ¿Quieres archivarlo? Dejará de aparecer al registrar, pero se conserva en el historial.`,
+          message: `"${name}" tiene ${count} ${count === 1 ? 'registro asociado' : 'registros asociados'}. ¿Quieres archivarlo? Dejará de aparecer al registrar, pero se conserva en el historial.`,
           confirmLabel: 'Archivar',
         });
         return ok ? run(archive, `"${name}" archivado`) : false;

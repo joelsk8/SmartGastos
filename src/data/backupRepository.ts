@@ -9,9 +9,13 @@ export interface ImportSummary {
   budgets: number;
   vocabulary: number;
   recurring: number;
+  incomes: number;
+  cardPayments: number;
+  receivables: number;
+  collections: number;
 }
 
-const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring'] as const;
+const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring', 'incomes', 'cardPayments', 'receivables', 'collections'] as const;
 
 export class BackupRepository {
   constructor(private readonly db: AppDB) {}
@@ -26,13 +30,17 @@ export class BackupRepository {
       budgets: await tx.objectStore('budgets').getAll(),
       vocabulary: await tx.objectStore('vocabulary').getAll(),
       recurring: await tx.objectStore('recurring').getAll(),
+      incomes: await tx.objectStore('incomes').getAll(),
+      cardPayments: await tx.objectStore('cardPayments').getAll(),
+      receivables: await tx.objectStore('receivables').getAll(),
+      collections: await tx.objectStore('collections').getAll(),
     };
     await tx.done;
     return createBackup(data);
   }
 
   /**
-   * Reemplaza todos los datos por los del respaldo (v1, v2 o v3), en una sola
+   * Reemplaza todos los datos por los del respaldo (de cualquier versión), en una sola
    * transacción: si algo falla, no se modifica nada.
    */
   async importAll(raw: unknown): Promise<ImportSummary> {
@@ -47,6 +55,10 @@ export class BackupRepository {
       ...data.budgets.map((b) => tx.objectStore('budgets').put(b)),
       ...data.vocabulary.map((t) => tx.objectStore('vocabulary').put(t)),
       ...data.recurring.map((r) => tx.objectStore('recurring').put(r)),
+      ...data.incomes.map((i) => tx.objectStore('incomes').put(i)),
+      ...data.cardPayments.map((p) => tx.objectStore('cardPayments').put(p)),
+      ...data.receivables.map((r) => tx.objectStore('receivables').put(r)),
+      ...data.collections.map((c) => tx.objectStore('collections').put(c)),
     ]);
     await tx.done;
     return {
@@ -57,6 +69,10 @@ export class BackupRepository {
       budgets: data.budgets.length,
       vocabulary: data.vocabulary.length,
       recurring: data.recurring.length,
+      incomes: data.incomes.length,
+      cardPayments: data.cardPayments.length,
+      receivables: data.receivables.length,
+      collections: data.collections.length,
     };
   }
 }

@@ -1,7 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ValidationError, errorMessage, type FieldErrors } from '../../domain/errors';
+import { formatNumber } from '../../domain/money';
+import type { AccountKind } from '../../domain/types';
 import { LIMITS } from '../../domain/validation';
 import { useApp } from '../../app/AppContext';
+import { ChipGroup } from '../components/ChipGroup';
+import { SelectField, TextField } from '../components/Fields';
 import { ENTITY_ICON_LABELS, EntityIcon, resolveEntityIcon, type EntityIconKey } from '../components/EntityIcon';
 
 export interface EntryValues {
@@ -10,6 +14,21 @@ export interface EntryValues {
   color: string;
   /** Solo para cuentas. */
   defaultPaymentMethodId?: string | null;
+  kind?: AccountKind;
+  /** Tal como se muestra: saldo actual, o deuda actual (positiva) en las tarjetas. */
+  money?: number | null;
+  dueDay?: number | null;
+}
+
+const ACCOUNT_KINDS: Array<{ id: AccountKind; label: string; icon: string }> = [
+  { id: 'asset', label: 'Dinero propio', icon: 'wallet' },
+  { id: 'credit', label: 'Tarjeta de crédito', icon: 'credit-card' },
+];
+
+/** `''` → sin indicar; admite 0 y un signo menos inicial. */
+function parseMoney(text: string): number | null {
+  const digits = text.replace(/\D/g, '').slice(0, 12);
+  return digits ? Number(digits) * (/^\s*-/.test(text) ? -1 : 1) : null;
 }
 
 export const CATEGORY_COLORS = [
@@ -99,6 +118,42 @@ export function EntryForm({ id, initial, icons, showColor = false, methodOptions
           </div>
           {errors.color && <span className="field-error">{errors.color}</span>}
         </fieldset>
+      )}
+      {values.kind && (
+        <>
+          <ChipGroup
+            label="Tipo de cuenta"
+            options={ACCOUNT_KINDS}
+            value={values.kind}
+            // Saldo y deuda no son intercambiables: al cambiar de tipo se vuelve a preguntar.
+            onChange={(kind) => setValues((v) => ({ ...v, kind: kind as AccountKind, money: kind === initial.kind ? initial.money : null }))}
+            error={errors.kind}
+          />
+          <TextField
+            label={values.kind === 'credit' ? 'Deuda actual' : 'Saldo actual'}
+            name="money"
+            inputMode="numeric"
+            placeholder={values.kind === 'credit' ? 'Lo que debes hoy' : 'Sin indicar'}
+            value={values.money == null ? '' : formatNumber(values.money)}
+            onChange={(text) => setValues((v) => ({ ...v, money: parseMoney(text) }))}
+            hint={
+              values.kind === 'credit'
+                ? 'Incluye las compras ya registradas con esta tarjeta. Corrígela si no coincide con tu extracto.'
+                : 'Lo que tienes hoy en esta cuenta. Desde ahí se actualiza con cada movimiento. Déjalo vacío para no llevar su saldo.'
+            }
+          />
+          {values.kind === 'credit' && (
+            <SelectField
+              label="Día de pago (opcional)"
+              name="dueDay"
+              empty="Sin fecha de vencimiento"
+              value={values.dueDay ? String(values.dueDay) : ''}
+              options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: `Día ${i + 1} de cada mes` }))}
+              onChange={(day) => setValues((v) => ({ ...v, dueDay: day ? Number(day) : null }))}
+              error={errors.dueDay}
+            />
+          )}
+        </>
       )}
       {methodOptions && (
         <label className="field">

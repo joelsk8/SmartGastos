@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/AppContext';
 import { ROUTES } from '../../app/router';
+import { usePosition } from '../../app/useAnalysis';
 import { Icon, type IconName } from '../components/Icon';
 import { ScreenHeader } from '../components/ScreenHeader';
 
@@ -24,6 +25,14 @@ const LINKS: Array<{ path: string; label: string; icon: IconName; detail: (count
     icon: 'repeat',
     detail: (c) => (c.recurring ? `${c.recurring} activos` : 'Arriendo, servicios, suscripciones'),
   },
+  { path: ROUTES.incomes, label: 'Ingresos', icon: 'arrowDown', detail: (c) => (c.incomes ? `${c.incomes} ${c.incomes === 1 ? 'registrado' : 'registrados'}` : 'Sueldo, ventas y otros ingresos') },
+  { path: ROUTES.cards, label: 'Tarjetas y deudas', icon: 'card', detail: (c) => (c.cards ? `${c.cards} ${c.cards === 1 ? 'activa' : 'activas'}` : 'Deuda, pagos y vencimientos') },
+  {
+    path: ROUTES.receivables,
+    label: 'Por cobrar',
+    icon: 'handCoins',
+    detail: (c) => (c.receivables ? `${c.receivables} ${c.receivables === 1 ? 'pendiente' : 'pendientes'}` : 'Dinero que te deben'),
+  },
   {
     path: ROUTES.vocabulary,
     label: 'Vocabulario',
@@ -38,6 +47,7 @@ const LINKS: Array<{ path: string; label: string; icon: IconName; detail: (count
 
 export function MoreScreen() {
   const { data } = useApp();
+  const position = usePosition();
   const [canInstall, setCanInstall] = useState(Boolean(deferredPrompt));
 
   useEffect(() => {
@@ -54,6 +64,9 @@ export function MoreScreen() {
   const counts = {
     budgets: data.budgets.filter((b) => b.active).length,
     recurring: data.recurring.filter((r) => r.active).length,
+    incomes: data.incomes.length,
+    cards: position.cards.filter((c) => !c.account.archived).length,
+    receivables: position.receivables.filter((r) => r.state !== 'collected').length,
     vocabulary: data.vocabulary.length,
     categories: data.categories.filter((c) => !c.archived).length,
     accounts: data.accounts.filter((a) => !a.archived).length,

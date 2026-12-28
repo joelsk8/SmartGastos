@@ -39,7 +39,7 @@ export function BackupScreen() {
       const ok = await confirm({
         title: 'Importar respaldo',
         message:
-          'Se reemplazarán TODOS los datos actuales (gastos, categorías, cuentas, métodos, presupuestos, recurrentes y vocabulario) por los del archivo. ¿Continuar?',
+          'Se reemplazarán TODOS los datos actuales (gastos, ingresos, pagos de tarjetas, por cobrar, categorías, cuentas, métodos, presupuestos, recurrentes y vocabulario) por los del archivo. ¿Continuar?',
         confirmLabel: 'Importar',
         danger: true,
       });
@@ -65,8 +65,8 @@ export function BackupScreen() {
           <div>
             <h2>Exportar respaldo</h2>
             <p className="card-note">
-              Descarga un archivo JSON con tus {data.expenses.length} gastos y toda la configuración: categorías, cuentas, métodos,
-              presupuestos, gastos recurrentes y vocabulario. Sirve para restaurar o pasar tus datos a otro dispositivo.
+              Descarga un archivo JSON con tus {data.expenses.length} gastos, ingresos, tarjetas y pagos, dinero por cobrar y toda la
+              configuración: categorías, cuentas, métodos, presupuestos, gastos recurrentes y vocabulario. Sirve para restaurar o pasar tus datos a otro dispositivo.
             </p>
           </div>
         </div>
@@ -108,12 +108,12 @@ export function BackupScreen() {
           <div>
             <h2>Hoja de cálculo</h2>
             <p className="card-note">
-              Exporta todos tus gastos a CSV para abrirlos en Excel o Google Sheets. Para exportar solo un período o una categoría, usa
+              Exporta gastos, ingresos, movimientos, cuentas, tarjetas, por cobrar o presupuestos a CSV para abrirlos en Excel o Google Sheets. Para exportar solo un período o una categoría, usa
               el botón CSV en Gastos después de filtrar. El CSV no sirve para restaurar.
             </p>
           </div>
         </div>
-        <button type="button" className="button button-secondary button-block" disabled={data.expenses.length === 0} onClick={() => setExportingCsv(true)}>
+        <button type="button" className="button button-secondary button-block" onClick={() => setExportingCsv(true)}>
           <Icon name="file" size={18} /> Exportar CSV
         </button>
       </Card>
@@ -121,6 +121,7 @@ export function BackupScreen() {
         <CsvExportSheet
           expenses={data.expenses}
           scope="Todos los gastos"
+          allDatasets
           fileName={`smartgastos-gastos-${todayISO()}.csv`}
           onClose={() => setExportingCsv(false)}
         />

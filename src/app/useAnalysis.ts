@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { activeBudgetStatuses } from '../domain/budgets';
-import { analyzePeriod, type GroupTotal } from '../domain/stats';
+import { buildAlerts, buildInsights, type InsightInput } from '../domain/insights';
+import { balanceSeries, computePosition, debtChange } from '../domain/ledger';
+import { isInRange } from '../domain/dates';
+import { analyzePeriod, type GroupTotal, type PeriodAnalysis } from '../domain/stats';
 import { accentFor } from '../ui/components/accent';
 import { useApp } from './AppContext';
 import { useLookups } from './useLookups';
@@ -15,6 +18,47 @@ export function usePeriodAnalysis() {
 export function useBudgetStatuses() {
   const { data, today } = useApp();
   return useMemo(() => activeBudgetStatuses(data.budgets, data.expenses, today), [data.budgets, data.expenses, today]);
+}
+
+/** Disponible, deudas y por cobrar a hoy (no dependen del período seleccionado). */
+export function usePosition() {
+  const { data, today } = useApp();
+  return useMemo(() => computePosition(data.accounts, data, today), [data, today]);
+}
+
+/** Ingresos del período y evolución del dinero disponible. */
+export function usePeriodMoney(analysis: PeriodAnalysis) {
+  const { data, range, today } = useApp();
+  return useMemo(() => {
+    const income = data.incomes.filter((i) => isInRange(i.date, range)).reduce((sum, i) => sum + i.amount, 0);
+    const { series, granularity, total } = analysis.stats;
+    return {
+      income,
+      net: income - total,
+      balance: balanceSeries(data.accounts, data, series.map((p) => p.key), granularity, today),
+    };
+  }, [data, range, today, analysis]);
+}
+
+/** Frases y avisos del SmartResumen (reglas locales en domain/insights). */
+export function useSmartSummary(analysis: PeriodAnalysis, income: number) {
+  const { data, period, range, today } = useApp();
+  const lookups = useLookups();
+  const position = usePosition();
+  const budgets = useBudgetStatuses();
+  return useMemo(() => {
+    const input: InsightInput = {
+      preset: period.preset,
+      analysis,
+      income,
+      position,
+      debtChange: debtChange(data.accounts, data, range),
+      budgets,
+      categoryName: (id) => lookups.category(id).name,
+      today,
+    };
+    return { alerts: buildAlerts(input), insights: buildInsights(input) };
+  }, [data, period, range, today, lookups, position, budgets, analysis, income]);
 }
 
 export interface BreakdownRow {

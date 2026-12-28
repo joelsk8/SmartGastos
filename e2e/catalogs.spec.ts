@@ -32,7 +32,7 @@ test('una categoría en uso se archiva en lugar de eliminarse', async ({ page })
   await page.getByRole('button', { name: /Mascotas/ }).click();
   await page.getByRole('button', { name: 'Eliminar categoría' }).click();
   const confirm = page.getByRole('dialog', { name: 'No se puede eliminar' });
-  await expect(confirm).toContainText('1 gasto asociado');
+  await expect(confirm).toContainText('1 registro asociado');
   await confirm.getByRole('button', { name: 'Archivar' }).click();
   await expect(page.getByRole('heading', { name: 'Archivadas' })).toBeVisible();
 

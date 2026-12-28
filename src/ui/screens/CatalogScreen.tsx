@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useApp } from '../../app/AppContext';
-import { ROUTES } from '../../app/router';
+import { replacePath, ROUTES } from '../../app/router';
+import { usePosition } from '../../app/useAnalysis';
 import { useLookups } from '../../app/useLookups';
-import type { CatalogRepository } from '../../data/catalogRepository';
-import type { CatalogEntry } from '../../domain/types';
-import { EntryForm } from '../catalog/EntryForm';
+import type { CatalogPort } from '../../data';
+import type { CatalogEntryInput } from '../../data/catalogRepository';
+import { formatCOP } from '../../domain/money';
+import type { Account, CatalogEntry } from '../../domain/types';
+import { EntryForm, type EntryValues } from '../catalog/EntryForm';
 import { WalletCard } from '../catalog/EntryRow';
 import { useCatalogActions } from '../catalog/useCatalogActions';
 import { accentFor } from '../components/accent';
@@ -37,24 +40,52 @@ const CONFIG: Record<CatalogKind, KindConfig> = {
   },
 };
 
-type Editing = (CatalogEntry & { defaultPaymentMethodId?: string | null }) | 'new' | null;
+type Editing = (CatalogEntry & Partial<Account>) | 'new' | null;
 
 /** Administración de cuentas o métodos de pago (misma lógica, distinto repositorio). */
-export function CatalogScreen({ kind }: { kind: CatalogKind }) {
+export function CatalogScreen({ kind, params }: { kind: CatalogKind; params?: URLSearchParams }) {
   const { data, repos, refresh, notify } = useApp();
   const { run, removeOrArchive } = useCatalogActions();
   const lookups = useLookups();
-  const [editing, setEditing] = useState<Editing>(null);
+  const position = usePosition();
+  /** Desde Tarjetas se llega con el formulario abierto (?nueva=tarjeta o ?editar=id) y se vuelve allí al cerrar. */
+  const fromCards = Boolean(params?.has('nueva') || params?.has('editar'));
+  const [editing, setEditing] = useState<Editing>(() =>
+    params?.has('nueva') ? 'new' : (data[kind].find((i) => i.id === params?.get('editar')) ?? null),
+  );
+  const close = () => {
+    setEditing(null);
+    if (fromCards) replacePath(ROUTES.cards);
+  };
   const config = CONFIG[kind];
-  const repo: CatalogRepository = repos[kind];
+  const repo: CatalogPort = repos[kind];
   const items: CatalogEntry[] = data[kind];
   const active = items.filter((i) => !i.archived);
   const archived = items.filter((i) => i.archived);
   const current = editing === 'new' ? null : editing;
 
-  /** Las cuentas muestran el método que se elige solo al usarlas. */
-  const detailOf = (item: CatalogEntry & { defaultPaymentMethodId?: string | null }) =>
-    kind === 'accounts' ? (lookups.paymentMethod(item.defaultPaymentMethodId ?? '')?.name ?? 'Sin método fijo') : undefined;
+  /** Saldo (o deuda, en las tarjetas) tal como se muestra; `null` si no se ha indicado. */
+  const moneyOf = (id: string): number | null => {
+    const card = position.cards.find((c) => c.account.id === id);
+    return card ? card.debt : (position.assets.find((s) => s.account.id === id)?.balance ?? null);
+  };
+
+  /** Las cuentas muestran su saldo o deuda; sin saldo indicado, el método que se elige solo al usarlas. */
+  const detailOf = (item: CatalogEntry & Partial<Account>) => {
+    if (kind !== 'accounts') return undefined;
+    const money = moneyOf(item.id);
+    if (item.kind === 'credit') return money ? (money > 0 ? `Debes ${formatCOP(money)}` : `A favor ${formatCOP(-money)}`) : 'Sin deuda';
+    return money !== null ? formatCOP(money) : (lookups.paymentMethod(item.defaultPaymentMethodId ?? '')?.name ?? 'Sin método fijo');
+  };
+
+  /** Traduce el saldo del formulario al del repositorio; si no se tocó, se omite para no alterarlo. */
+  const toInput = ({ money = null, ...values }: EntryValues): CatalogEntryInput => {
+    if (kind !== 'accounts') return values;
+    const sameKind = current !== null && current.kind === values.kind;
+    if (current && sameKind && money === moneyOf(current.id)) return values;
+    if (money === null) return { ...values, currentBalance: sameKind && values.kind === 'credit' ? 0 : null };
+    return { ...values, currentBalance: values.kind === 'credit' ? 0 - money : money };
+  };
 
   const renderList = (list: CatalogEntry[]) => (
     <ul className="wallet-grid">
@@ -95,7 +126,7 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
       {editing && (
         <Sheet
           title={current ? config.editTitle : config.newTitle}
-          onClose={() => setEditing(null)}
+          onClose={close}
           footer={
             <>
               {current && (
@@ -105,7 +136,7 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
                     className="button button-secondary"
                     onClick={async () => {
                       const ok = await run(() => repo.setArchived(current.id, !current.archived), current.archived ? 'Restaurado' : 'Archivado');
-                      if (ok) setEditing(null);
+                      if (ok) close();
                     }}
                   >
                     <Icon name={current.archived ? 'restore' : 'archive'} size={18} /> {current.archived ? 'Restaurar' : 'Archivar'}
@@ -121,7 +152,7 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
                         remove: () => repo.remove(current.id),
                         archive: () => repo.setArchived(current.id, true),
                       });
-                      if (ok) setEditing(null);
+                      if (ok) close();
                     }}
                   >
                     <Icon name="trash" />
@@ -141,6 +172,11 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
               icon: current?.icon ?? config.icons[0] ?? '',
               color: '',
               defaultPaymentMethodId: current?.defaultPaymentMethodId ?? null,
+              ...(kind === 'accounts' && {
+                kind: current ? current.kind : params?.has('nueva') ? ('credit' as const) : ('asset' as const),
+                money: current ? moneyOf(current.id) : null,
+                dueDay: current?.dueDay ?? null,
+              }),
             }}
             icons={config.icons}
             methodOptions={
@@ -151,11 +187,12 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
                 : undefined
             }
             onSubmit={async (values) => {
-              if (current) await repo.update(current.id, values);
-              else await repo.create(values);
+              const input = toInput(values);
+              if (current) await repo.update(current.id, input);
+              else await repo.create(input);
               await refresh();
               notify(current ? 'Cambios guardados' : 'Creado');
-              setEditing(null);
+              close();
             }}
           />
         </Sheet>

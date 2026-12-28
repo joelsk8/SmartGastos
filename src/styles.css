@@ -1201,7 +1201,7 @@ textarea:focus {
   margin-top: 12px;
 }
 
-.hero-facts > span {
+.hero-facts > * {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1225,6 +1225,18 @@ textarea:focus {
   color: var(--on-block-muted);
   font-size: 0.85rem;
   font-weight: 550;
+}
+
+.hero-facts.even {
+  grid-template-columns: 1fr 1fr;
+}
+
+.hero-facts.even + .hero-facts {
+  margin-top: 0;
+}
+
+.hero-facts .big-number {
+  --max: 1.3rem;
 }
 
 /* Variante tinta (Análisis, recurrentes). */
@@ -1262,6 +1274,92 @@ textarea:focus {
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.035em;
+}
+
+/* ---------- Tu dinero y SmartResumen ---------- */
+
+.money-available .big-number {
+  --max: 2.6rem;
+}
+
+.money-label {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 550;
+}
+
+.money-available .card-note {
+  margin-top: 6px;
+}
+
+.money-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.money-tile {
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.money-tile .big-number {
+  --max: 1.3rem;
+}
+
+.insights {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+
+.insight svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.insight.tone-good svg {
+  color: var(--success);
+}
+
+.insight.tone-warning svg {
+  color: var(--warning);
+}
+
+.insight.alert-warning,
+.insight.alert-warning svg {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.insight.alert-danger,
+.insight.alert-danger svg {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.chart-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 /* ---------- Bloques de métricas ---------- */
@@ -1464,6 +1562,10 @@ button.expense-row:active,
   grid-template-columns: 1fr 1.6fr;
   gap: 8px;
   padding: 2px 12px 12px;
+}
+
+.recurring-actions.single {
+  grid-template-columns: 1fr;
 }
 
 .recurring-actions .button-secondary {
@@ -2283,6 +2385,7 @@ button.budget-card:active {
 
 .budget-line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 10px;
 }

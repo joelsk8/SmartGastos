@@ -1,23 +1,38 @@
 import { BackupRepository } from './backupRepository';
 import { BudgetRepository } from './budgetRepository';
-import { CatalogRepository } from './catalogRepository';
+import { CardPaymentRepository } from './cardPaymentRepository';
+import { CatalogRepository, type CatalogStoreName } from './catalogRepository';
 import { CategoryRepository } from './categoryRepository';
 import { openAppDB, type AppDB } from './db';
 import { ExpenseRepository } from './expenseRepository';
+import { IncomeRepository } from './incomeRepository';
+import { ReceivableRepository } from './receivableRepository';
 import { RecurringRepository } from './recurringRepository';
 import { SettingsRepository } from './settingsRepository';
 import { VocabularyRepository } from './vocabularyRepository';
 
+/**
+ * Contrato público de un repositorio, sin su implementación. La interfaz solo depende de esto:
+ * para usar SQLite (Capacitor) basta otra función `createRepositories` que cumpla `Repositories`;
+ * las reglas y los cálculos viven en domain/ y no cambian.
+ */
+type Port<T> = { [K in keyof T]: T[K] };
+
+export type CatalogPort<S extends CatalogStoreName = CatalogStoreName> = Port<CatalogRepository<S>>;
+
 export interface Repositories {
-  expenses: ExpenseRepository;
-  categories: CategoryRepository;
-  accounts: CatalogRepository<'accounts'>;
-  paymentMethods: CatalogRepository<'paymentMethods'>;
-  budgets: BudgetRepository;
-  vocabulary: VocabularyRepository;
-  recurring: RecurringRepository;
-  settings: SettingsRepository;
-  backup: BackupRepository;
+  expenses: Port<ExpenseRepository>;
+  categories: Port<CategoryRepository>;
+  accounts: CatalogPort<'accounts'>;
+  paymentMethods: CatalogPort<'paymentMethods'>;
+  budgets: Port<BudgetRepository>;
+  vocabulary: Port<VocabularyRepository>;
+  recurring: Port<RecurringRepository>;
+  incomes: Port<IncomeRepository>;
+  cardPayments: Port<CardPaymentRepository>;
+  receivables: Port<ReceivableRepository>;
+  settings: Port<SettingsRepository>;
+  backup: Port<BackupRepository>;
 }
 
 export function createRepositories(db: AppDB): Repositories {
@@ -29,6 +44,9 @@ export function createRepositories(db: AppDB): Repositories {
     budgets: new BudgetRepository(db),
     vocabulary: new VocabularyRepository(db),
     recurring: new RecurringRepository(db),
+    incomes: new IncomeRepository(db),
+    cardPayments: new CardPaymentRepository(db),
+    receivables: new ReceivableRepository(db),
     settings: new SettingsRepository(db),
     backup: new BackupRepository(db),
   };

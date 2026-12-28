@@ -1,10 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
-import { NU_ACCOUNT_ID, SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
+import { NU_ACCOUNT_ID, NU_NAMES, SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods, upgradeAccount } from '../domain/seed';
 import { normalizeText } from '../domain/text';
-import type { Account, Budget, Category, Expense, PaymentMethod, RecurringExpense, VocabularyTerm } from '../domain/types';
+import type { Account, Budget, CardPayment, Category, Collection, Expense, Income, PaymentMethod, Receivable, RecurringExpense, VocabularyTerm } from '../domain/types';
 
 export const DB_NAME = 'smartgastos';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 export interface SmartGastosSchema extends DBSchema {
   expenses: {
@@ -29,6 +29,13 @@ export interface SmartGastosSchema extends DBSchema {
   vocabulary: { key: string; value: VocabularyTerm; indexes: { 'by-term': string; 'by-category': string } };
   /** v3: gastos recurrentes. */
   recurring: { key: string; value: RecurringExpense };
+  /** v5: dinero recibido. */
+  incomes: { key: string; value: Income };
+  /** v5: pagos de tarjetas de crédito. */
+  cardPayments: { key: string; value: CardPayment };
+  /** v5: dinero por cobrar y sus cobros. */
+  receivables: { key: string; value: Receivable };
+  collections: { key: string; value: Collection; indexes: { 'by-receivable': string } };
   /** Preferencias y metadatos clave/valor. */
   meta: { key: string; value: unknown };
 }
@@ -84,9 +91,6 @@ function migrateV3(db: AppDB, tx: UpgradeTx) {
   tx.objectStore('expenses').createIndex('by-recurring', 'recurringId');
 }
 
-/** Nombres que ya representan a Nu: si el usuario creó una cuenta así, no se duplica. */
-const NU_NAMES = new Set(['nu', 'nubank', 'nu bank', 'nu colombia']);
-
 /**
  * v4: agrega la cuenta Nu a las bases existentes (las nuevas ya la traen desde v1).
  * Solo inserta un registro si no existe uno con su id o un nombre equivalente;
@@ -108,6 +112,20 @@ async function migrateV4(tx: UpgradeTx) {
 }
 
 /**
+ * v5: ingresos, pagos de tarjeta y dinero por cobrar; las cuentas reciben tipo, saldo inicial
+ * y día de pago. No toca los gastos: los hechos antes con una tarjeta pasan a formar parte de
+ * su deuda porque ya guardan la cuenta. El saldo queda sin indicar hasta que el usuario lo escriba.
+ */
+async function migrateV5(db: AppDB, tx: UpgradeTx) {
+  db.createObjectStore('incomes', { keyPath: 'id' });
+  db.createObjectStore('cardPayments', { keyPath: 'id' });
+  db.createObjectStore('receivables', { keyPath: 'id' });
+  db.createObjectStore('collections', { keyPath: 'id' }).createIndex('by-receivable', 'receivableId');
+  const accounts = tx.objectStore('accounts');
+  for (const account of await accounts.getAll()) await accounts.put(upgradeAccount(account));
+}
+
+/**
  * Abre la base de datos local. Cada versión nueva agrega su función de
  * migración y se encadena aquí sin modificar las anteriores.
  */
@@ -118,6 +136,7 @@ export function openAppDB(name: string = DB_NAME): Promise<AppDB> {
       if (oldVersion < 2) await migrateV2(db, tx);
       if (oldVersion < 3) migrateV3(db, tx);
       if (oldVersion < 4) await migrateV4(tx);
+      if (oldVersion < 5) await migrateV5(db, tx);
     },
     // Otra pestaña (o una versión nueva tras actualizar la PWA) necesita migrar:
     // se cierra esta conexión para no bloquearla y se recarga con el código nuevo.

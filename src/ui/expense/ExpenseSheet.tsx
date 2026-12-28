@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp, type ExpenseFormRequest } from '../../app/AppContext';
+import { ROUTES } from '../../app/router';
 import { useExpenseActions } from '../../app/useExpenseActions';
 import { errorMessage, ValidationError, type FieldErrors } from '../../domain/errors';
 import { quickEntryParser, type QuickEntryField } from '../../domain/quickEntry';
@@ -11,6 +12,9 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { applyQuickEntry, initialFormState, selectAccount, toExpenseInput, visibleOptions, type ExpenseFormState } from './formModel';
 import { QuickEntryPreview } from './QuickEntryPreview';
+
+/** Subcategoría inicial "Deudas › Tarjeta de crédito". */
+const CARD_PAYMENT_SUBCATEGORY = 'cat-deudas--tarjeta-de-credito';
 
 export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
   const { data, closeExpenseForm, openExpenseForm, notify } = useApp();
@@ -218,6 +222,16 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
           />
         )}
 
+        {form.subcategoryId === CARD_PAYMENT_SUBCATEGORY && (
+          <p className="field-hint">
+            ¿Es el pago de una tarjeta que ya usas aquí? Regístralo en{' '}
+            <a className="link" href={`#${ROUTES.cards}`} onClick={closeExpenseForm}>
+              Tarjetas y deudas
+            </a>{' '}
+            para no contar dos veces lo que compraste con ella.
+          </p>
+        )}
+
         <ChipGroup
           label="Cuenta"
           layout="scroll"
@@ -229,6 +243,12 @@ export function ExpenseSheet({ request }: { request: ExpenseFormRequest }) {
           }}
           error={errors.accountId}
         />
+
+        {data.accounts.find((a) => a.id === form.accountId)?.kind === 'credit' && (
+          <p className="field-hint" data-testid="credit-hint">
+            Aumentará la deuda de esta tarjeta. Tu dinero disponible no cambia hasta que la pagues.
+          </p>
+        )}
 
         <ChipGroup
           label="Método de pago"

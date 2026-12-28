@@ -5,11 +5,14 @@ import { ExpenseSheet } from '../ui/expense/ExpenseSheet';
 import { AnalysisScreen } from '../ui/screens/AnalysisScreen';
 import { BackupScreen } from '../ui/screens/BackupScreen';
 import { BudgetsScreen } from '../ui/screens/BudgetsScreen';
+import { CardsScreen } from '../ui/screens/CardsScreen';
 import { CatalogScreen } from '../ui/screens/CatalogScreen';
 import { CategoriesScreen } from '../ui/screens/CategoriesScreen';
 import { ExpensesScreen } from '../ui/screens/ExpensesScreen';
 import { HomeScreen } from '../ui/screens/HomeScreen';
+import { IncomesScreen } from '../ui/screens/IncomesScreen';
 import { MoreScreen } from '../ui/screens/MoreScreen';
+import { ReceivablesScreen } from '../ui/screens/ReceivablesScreen';
 import { RecurringScreen } from '../ui/screens/RecurringScreen';
 import { VocabularyScreen } from '../ui/screens/VocabularyScreen';
 import { useApp } from './AppContext';
@@ -24,6 +27,12 @@ function Screen({ route }: { route: Route }) {
       return <AnalysisScreen />;
     case ROUTES.more:
       return <MoreScreen />;
+    case ROUTES.incomes:
+      return <IncomesScreen params={route.params} />;
+    case ROUTES.cards:
+      return <CardsScreen />;
+    case ROUTES.receivables:
+      return <ReceivablesScreen params={route.params} />;
     case ROUTES.budgets:
       return <BudgetsScreen />;
     case ROUTES.recurring:
@@ -33,7 +42,7 @@ function Screen({ route }: { route: Route }) {
     case ROUTES.categories:
       return <CategoriesScreen />;
     case ROUTES.accounts:
-      return <CatalogScreen key="accounts" kind="accounts" />;
+      return <CatalogScreen key="accounts" kind="accounts" params={route.params} />;
     case ROUTES.paymentMethods:
       return <CatalogScreen key="paymentMethods" kind="paymentMethods" />;
     case ROUTES.backup:

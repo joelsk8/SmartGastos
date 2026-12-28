@@ -1,6 +1,6 @@
 # SmartGastos
 
-Aplicación personal para **registrar y analizar gastos**. Es una PWA instalable, pensada primero para el celular, que funciona **sin conexión** y guarda todo **solo en el dispositivo**: sin cuentas, sin nube, sin APIs externas, sin analítica ni rastreo.
+Centro financiero personal: **gastos, ingresos, saldo, tarjetas y dinero por cobrar**. Es una PWA instalable, pensada primero para el celular, que funciona **sin conexión** y guarda todo **solo en el dispositivo**: sin cuentas, sin nube, sin APIs externas, sin analítica ni rastreo.
 
 ## Funcionalidades
 
@@ -17,7 +17,12 @@ Aplicación personal para **registrar y analizar gastos**. Es una PWA instalable
   - Cuando llega la fecha aparecen en Inicio, donde puedes **registrarlos** con un toque u **omitirlos**.
   - Nunca se registran solos ni dos veces: la fecha avanza en la misma transacción que crea el gasto. Los meses cortos respetan el día original (31 ene → 28 feb → 31 mar).
   - Los gastos generados muestran un ícono y su origen.
-- **Inicio**: total, promedios, máximo, categoría principal, comparación con el período anterior, proyección, pagos recurrentes pendientes, presupuestos, distribución, evolución y gastos recientes.
+- **Ingresos**: valor, fecha, descripción, cuenta de destino y tipo opcional. Suman al saldo de la cuenta y no cambian los presupuestos.
+- **Saldo y disponible**: en *Más → Cuentas* indicas cuánto tienes hoy y se actualiza con cada movimiento. Una cuenta sin saldo indicado empieza a contar desde su primer ingreso; sin ninguno de los dos se muestra *Sin saldo*, no una cifra inventada.
+- **Tarjetas y deudas**: un gasto con tarjeta cuenta en las estadísticas y aumenta su deuda, sin tocar el disponible. El pago (parcial o total) baja la deuda y el saldo de la cuenta usada, y **no** es otro gasto. Incluye día de pago opcional, historial y tarjetas inactivas (archivadas).
+- **Por cobrar**: persona, valor, motivo, fecha y cuenta esperada, con cobros parciales e historial. Si prestaste el dinero, puedes indicar de qué cuenta salió.
+- **SmartResumen**: avisos y frases calculados en el dispositivo con reglas fijas (`domain/insights.ts`), sin IA ni red.
+- **Inicio**: dinero disponible, deudas, por cobrar, ingresos y diferencia, SmartResumen, total, promedios, máximo, categoría principal, comparación con el período anterior, proyección, pagos recurrentes pendientes, presupuestos, distribución, evolución y gastos recientes.
 - **Historial**: búsqueda sin importar tildes, filtros por período, categoría, cuenta y método, orden y agrupación por día. Los filtros también van en la URL (`#/gastos?categoria=…`).
 - **Análisis**: ranking de categorías y subcategorías, evolución, calendario de días de mayor gasto, día de la semana, cuentas, métodos, gastos más altos y más frecuentes.
 - **Presupuestos**: semanales, mensuales o anuales, en total o por categoría. Avisan al 80 % y al superar el límite.
@@ -57,7 +62,7 @@ npm run test:e2e   # E2E con Playwright (compila y levanta el preview)
 npm run typecheck  # TypeScript estricto
 ```
 
-- **Unitarias**: dominio, intérprete, vocabulario, recurrentes, CSV, respaldos y repositorios. Incluyen las migraciones v1→v3 y v2→v3 con datos reales.
+- **Unitarias**: dominio, intérprete, vocabulario, recurrentes, CSV, respaldos y repositorios. Incluyen las migraciones desde v1, v2, v3 y v4 con datos reales.
 - **E2E**: corren contra el build de producción servido en `/SmartGastos/`, igual que en Pages, en móvil (Pixel 7) y escritorio. Cubren CRUD, registro rápido, vocabulario, recurrentes (sin duplicados), CSV, respaldo, persistencia tras recargar, funcionamiento offline, teclado y accesibilidad con axe.
 
 ## Arquitectura
@@ -68,6 +73,9 @@ src/
 │   ├── quickEntry/  Intérprete del registro rápido y vocabulario incluido
 │   ├── vocabulary.ts  Validación, conflictos y aprendizaje de palabras propias
 │   ├── recurring.ts   Próximas fechas, estados y validación de recurrentes
+│   ├── ledger.ts      Balance: saldo, deuda, por cobrar y su evolución
+│   ├── moneyRecords.ts  Reglas de ingresos, pagos de tarjeta y cobros
+│   ├── insights.ts    SmartResumen y avisos
 │   ├── csv.ts         Generación de CSV
 │   ├── backup.ts      Formato y validación de respaldos
 │   └── stats, budgets, filters, validation, money, dates, seed
@@ -78,6 +86,25 @@ e2e/               Pruebas Playwright
 ```
 
 La UI nunca toca IndexedDB directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las dependencias de ejecución son `react`, `react-dom`, `idb`, `lucide-react` (íconos SVG) y `@fontsource-variable/onest` (tipografía), todas empaquetadas en el build, sin servicios externos. Los gráficos son SVG o CSS propios.
+
+### Balance
+
+El saldo, la deuda y lo pendiente por cobrar **no se guardan**: `domain/ledger.ts` los calcula a partir de los registros, así que editar, eliminar o deshacer un movimiento no puede dejarlos desincronizados.
+
+| Registro | Disponible | Deuda | ¿Es gasto? |
+| --- | --- | --- | --- |
+| Gasto con dinero propio | baja | — | sí |
+| Gasto con tarjeta de crédito | — | sube | sí |
+| Ingreso | sube | — | no |
+| Pago de tarjeta | baja | baja | no |
+| Préstamo que sale de una cuenta | baja | — | no |
+| Cobro | sube | — | no |
+
+El presupuesto es solo un límite de gasto: no interviene en el balance. Lo que decide si un gasto es deuda es el **tipo de la cuenta** (no el método de pago).
+
+### Migrar a Capacitor + SQLite
+
+La interfaz solo conoce el contrato `Repositories` (`src/data/index.ts`), y las reglas y cálculos son funciones puras en `domain/`. Para usar SQLite basta implementar ese contrato y pasarlo en `main.tsx`; los registros ya son planos y se relacionan por id (solo las subcategorías van dentro de su categoría). El respaldo JSON sirve para trasladar los datos.
 
 ## Sistema visual
 
@@ -99,16 +126,19 @@ Los datos viven en IndexedDB (`smartgastos`). Al iniciar, la app solicita `navig
 | v2 | Presupuestos y método por defecto de cada cuenta |
 | v3 | Vocabulario (índice único por término), gastos recurrentes e índice de origen en los gastos |
 | v4 | Agrega la cuenta **Nu** (si no existe una equivalente), sin tocar otros registros |
+| v5 | Ingresos, pagos de tarjeta, por cobrar y cobros; tipo, saldo inicial y día de pago en las cuentas |
+
+En v5, Nu, Tarjeta crédito y las cuentas cuyo método por defecto es la tarjeta de crédito pasan a ser tarjetas; los gastos que ya tenían forman su deuda. Si ya habías pagado una parte, corrige la *Deuda actual* en Cuentas.
 
 Las migraciones solo agregan datos y nunca modifican ni eliminan gastos. IndexedDB no permite volver a una versión anterior, así que la forma de revertir es el respaldo JSON. Si la app está abierta en otra pestaña con una versión antigua, esa pestaña se recarga sola.
 
 ## Respaldo y exportación
 
-- **Respaldo JSON** (Más → Respaldo de datos): exporta e importa todo (gastos, catálogos, presupuestos, vocabulario, recurrentes y configuración).
+- **Respaldo JSON** (Más → Respaldo de datos): exporta e importa todo (gastos, catálogos, ingresos, pagos de tarjeta, por cobrar, presupuestos, vocabulario y recurrentes).
   - La importación se valida por completo y reemplaza los datos en una sola transacción: si algo falla, no cambia nada.
-  - Los respaldos v1 y v2 siguen funcionando.
-- **CSV**: disponible en *Gastos* (exporta exactamente lo filtrado) y en *Respaldo* (todos los gastos).
-  - Columnas: fecha, hora, valor, descripción, categoría, subcategoría, cuenta, método de pago, nota y recurrente.
+  - Los respaldos v1, v2 y v3 siguen funcionando.
+- **CSV**: disponible en *Gastos* (exporta exactamente lo filtrado) y en *Respaldo* (gastos, ingresos, movimientos, cuentas, tarjetas, pagos, por cobrar, cobros o presupuestos).
+  - Columnas de gastos: fecha, hora, valor, descripción, categoría, subcategoría, cuenta, método de pago, nota y recurrente.
   - Incluye BOM UTF-8 y se puede elegir el separador: `;` para Excel en español o `,` para Excel en inglés y Google Sheets.
   - Los valores que empiezan por `=`, `+`, `-` o `@` se neutralizan para evitar la inyección de fórmulas.
 

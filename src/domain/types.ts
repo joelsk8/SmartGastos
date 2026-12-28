@@ -42,9 +42,21 @@ export interface CatalogEntry extends Auditable {
   order: number;
 }
 
+/** `asset`: dinero propio (efectivo, banco, billetera). `credit`: tarjeta de crédito; sus gastos son deuda. */
+export type AccountKind = 'asset' | 'credit';
+
 export interface Account extends CatalogEntry {
   /** Método que se preselecciona al elegir esta cuenta (p. ej. Nequi → Pago móvil). */
   defaultPaymentMethodId: ID | null;
+  /** v5 */
+  kind: AccountKind;
+  /**
+   * v5: saldo previo a los movimientos registrados (negativo = deuda). El saldo actual siempre
+   * se calcula sumando los movimientos (ver domain/ledger). `null` = el usuario no lo ha indicado.
+   */
+  initialBalance: number | null;
+  /** v5: día del mes en que vence el pago (1–31), solo tarjetas de crédito. */
+  dueDay: number | null;
 }
 
 export type PaymentMethod = CatalogEntry;
@@ -118,6 +130,69 @@ export type RecurringInput = Pick<
   RecurringExpense,
   'description' | 'amount' | 'categoryId' | 'subcategoryId' | 'accountId' | 'paymentMethodId' | 'frequency' | 'nextDate' | 'active'
 >;
+
+export type IncomeType = 'salary' | 'freelance' | 'sale' | 'gift' | 'refund' | 'interest' | 'other';
+
+/** v5: dinero recibido. No es un gasto negativo ni cambia los presupuestos. */
+export interface Income extends Auditable {
+  id: ID;
+  amount: number;
+  description: string;
+  date: ISODate;
+  /** Cuenta de destino (nunca una tarjeta de crédito). */
+  accountId: ID;
+  type: IncomeType | null;
+}
+
+export type IncomeInput = Omit<Income, 'id' | 'createdAt' | 'updatedAt'>;
+
+/** v5: pago (parcial o total) de una tarjeta: baja la deuda y el dinero de la cuenta de origen. No es un gasto. */
+export interface CardPayment extends Auditable {
+  id: ID;
+  /** Tarjeta que se paga. */
+  cardId: ID;
+  /** Cuenta de la que sale el dinero. */
+  accountId: ID;
+  amount: number;
+  date: ISODate;
+}
+
+export type CardPaymentInput = Omit<CardPayment, 'id' | 'createdAt' | 'updatedAt'>;
+
+/** v5: dinero que otra persona le debe al usuario. Su estado se deduce de los cobros. */
+export interface Receivable extends Auditable {
+  id: ID;
+  person: string;
+  amount: number;
+  concept: string;
+  date: ISODate;
+  /** Cuenta donde se espera recibir el dinero. */
+  accountId: ID | null;
+  /** Cuenta de la que salió el dinero prestado; `null` si no salió de ninguna (p. ej. una venta fiada). */
+  sourceAccountId: ID | null;
+}
+
+export type ReceivableInput = Omit<Receivable, 'id' | 'createdAt' | 'updatedAt'>;
+
+/** v5: cobro (parcial o total) de un dinero por cobrar. No es un gasto ni un ingreso nuevo. */
+export interface Collection extends Auditable {
+  id: ID;
+  receivableId: ID;
+  accountId: ID;
+  amount: number;
+  date: ISODate;
+}
+
+export type CollectionInput = Omit<Collection, 'id' | 'createdAt' | 'updatedAt'>;
+
+/** Registros que mueven dinero o deuda: con ellos se calcula todo el balance. */
+export interface MoneyRecords {
+  expenses: Expense[];
+  incomes: Income[];
+  cardPayments: CardPayment[];
+  receivables: Receivable[];
+  collections: Collection[];
+}
 
 export interface DateRange {
   start: ISODate;

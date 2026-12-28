@@ -45,6 +45,7 @@ export function BudgetCard({ status, compact = false, onClick }: { status: Budge
             {formatCOP(status.spent)} de {formatCOP(status.budget.amount)}
           </span>
           <span>{daysText}</span>
+          {!projectedOver && status.level !== 'over' && <span>Proyección al cierre: {formatCOP(status.projected)}</span>}
         </span>
       ) : (
         <span className="budget-facts">

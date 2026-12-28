@@ -1,8 +1,11 @@
 import { DomainError, InUseError, NotFoundError, ValidationError } from '../domain/errors';
+import { buildFlows, initialBalanceFor } from '../domain/ledger';
+import { isValidDueDay } from '../domain/moneyRecords';
 import { newId } from '../domain/text';
-import type { Account, CatalogEntry, ID, PaymentMethod } from '../domain/types';
+import type { Account, AccountKind, CatalogEntry, ID, PaymentMethod } from '../domain/types';
 import { validateCatalogName } from '../domain/validation';
 import type { AppDB } from './db';
+import { countAccountUsage, loadMoneyRecords, MONEY_STORES, readMoneyRecords } from './moneyRecords';
 import { abortWith } from './tx';
 import { countRecurringUsage } from './usage';
 
@@ -33,6 +36,12 @@ export interface CatalogEntryInput {
   icon: string;
   /** Solo para cuentas. */
   defaultPaymentMethodId?: ID | null;
+  /** Solo para cuentas; si se omite, no cambia (en una cuenta nueva, dinero propio). */
+  kind?: AccountKind;
+  /** Solo para cuentas: saldo actual (negativo = deuda). `null` = sin indicar; si se omite, no cambia. */
+  currentBalance?: number | null;
+  /** Solo para tarjetas: día del mes en que vence el pago. */
+  dueDay?: number | null;
 }
 
 export function sortCatalog<T extends { order: number; name: string }>(items: T[]): T[] {
@@ -56,14 +65,31 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
     return item;
   }
 
-  /** Campos propios de cada catálogo (las cuentas tienen método por defecto). */
-  private async extraFields(input: CatalogEntryInput): Promise<Partial<Account>> {
+  /** Campos propios de cada catálogo: las cuentas tienen método por defecto, tipo, saldo y día de pago. */
+  private async extraFields(input: CatalogEntryInput, id: ID, current: Account | null): Promise<Partial<Account>> {
     if (this.store !== 'accounts') return {};
     const methodId = input.defaultPaymentMethodId ?? null;
     if (methodId && !(await this.db.get('paymentMethods', methodId))) {
       throw new ValidationError({ defaultPaymentMethodId: 'El método de pago no existe' });
     }
-    return { defaultPaymentMethodId: methodId };
+    const kind = input.kind ?? current?.kind ?? 'asset';
+    const dueDay = kind === 'credit' ? (input.dueDay === undefined ? (current?.dueDay ?? null) : input.dueDay) : null;
+    if (!isValidDueDay(dueDay)) throw new ValidationError({ dueDay: 'Elige un día entre 1 y 31' });
+
+    const records = await loadMoneyRecords(this.db);
+    const kindChanged = current !== null && current.kind !== kind;
+    if (kindChanged) {
+      const usage = countAccountUsage(records, id);
+      if (kind === 'credit' ? usage.asAsset > 0 : usage.asCard > 0) {
+        throw new ValidationError({ kind: 'No se puede cambiar el tipo: la cuenta ya tiene ingresos, pagos o cobros registrados' });
+      }
+    }
+    // El signo del saldo depende del tipo: al cambiarlo, el saldo anterior deja de tener sentido.
+    let initialBalance = kindChanged ? null : (current?.initialBalance ?? null);
+    if (input.currentBalance !== undefined) {
+      initialBalance = input.currentBalance === null ? null : initialBalanceFor(id, input.currentBalance, buildFlows(records));
+    }
+    return { defaultPaymentMethodId: methodId, kind, dueDay, initialBalance };
   }
 
   async create(input: CatalogEntryInput): Promise<CatalogValue[S]> {
@@ -80,7 +106,7 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
       createdAt: now,
       updatedAt: now,
     };
-    const item = { ...base, ...(await this.extraFields(input)) } as CatalogValue[S];
+    const item = { ...base, ...(await this.extraFields(input, base.id, null)) } as CatalogValue[S];
     await this.db.add(this.store, item);
     return item;
   }
@@ -95,7 +121,7 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
       ...current,
       name: input.name.trim(),
       icon: input.icon.trim(),
-      ...(await this.extraFields(input)),
+      ...(await this.extraFields(input, id, this.store === 'accounts' ? (current as Account) : null)),
       updatedAt: new Date().toISOString(),
     } as CatalogValue[S];
     await this.db.put(this.store, item);
@@ -118,21 +144,28 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
     return USAGE_INDEX[this.store as CatalogStoreName];
   }
 
-  /** Gastos y gastos recurrentes que lo usan. */
+  /** Gastos, recurrentes y (en cuentas) ingresos, pagos y cobros que lo usan. */
   async usageCount(id: string): Promise<number> {
     const [expenses, recurring] = await Promise.all([this.db.countFromIndex('expenses', this.usageIndex, id), this.db.getAll('recurring')]);
-    return expenses + countRecurringUsage(recurring, USAGE_FIELD[this.store as CatalogStoreName], id);
+    const own = expenses + countRecurringUsage(recurring, USAGE_FIELD[this.store as CatalogStoreName], id);
+    if (this.store !== 'accounts') return own;
+    const { asAsset, asCard } = countAccountUsage(await loadMoneyRecords(this.db), id);
+    return own + asAsset + asCard;
   }
 
   /**
-   * Elimina definitivamente; solo si ningún gasto ni recurrente lo usa. Al eliminar un
+   * Elimina definitivamente; solo si ningún registro lo usa. Al eliminar un
    * método de pago, las cuentas que lo tenían por defecto quedan sin método.
    */
   async remove(id: string): Promise<void> {
-    const tx = this.db.transaction([this.store, 'expenses', 'accounts', 'recurring'], 'readwrite');
-    const usage =
+    const tx = this.db.transaction([this.store, ...MONEY_STORES, 'accounts', 'recurring'] as const, 'readwrite');
+    let usage =
       (await tx.objectStore('expenses').index(this.usageIndex).count(id)) +
       countRecurringUsage(await tx.objectStore('recurring').getAll(), USAGE_FIELD[this.store as CatalogStoreName], id);
+    if (this.store === 'accounts') {
+      const { asAsset, asCard } = countAccountUsage(await readMoneyRecords(tx), id);
+      usage += asAsset + asCard;
+    }
     if (usage > 0) return abortWith(tx, new InUseError(usage));
     const store = tx.objectStore(this.store);
     const all = await store.getAll();

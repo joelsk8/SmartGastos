@@ -3,6 +3,7 @@ import type { BreakdownRow } from '../../app/useAnalysis';
 import type { BudgetLevel } from '../../domain/budgets';
 import { formatMonth, formatShortDate, WEEKDAY_SHORT, weekdayIndex } from '../../domain/dates';
 import { formatCOP, formatCompactCOP } from '../../domain/money';
+import type { BalancePoint } from '../../domain/ledger';
 import type { Granularity, SeriesPoint } from '../../domain/stats';
 import { BigNumber } from './BigNumber';
 import { IconDisc } from './IconDisc';
@@ -85,15 +86,17 @@ export interface Bar {
   /** Texto del tooltip. */
   title: string;
   highlight?: boolean;
+  /** Se lee en la tabla alternativa aunque su valor sea 0 (por defecto, solo si es mayor). */
+  known?: boolean;
 }
 
 /** Barras verticales genéricas en CSS, con línea de referencia opcional. */
-export function BarChart({ bars, reference, ariaLabel, labelAll = false }: { bars: Bar[]; reference?: { value: number; label: string }; ariaLabel: string; labelAll?: boolean }) {
+export function BarChart({ bars, reference, ariaLabel, labelAll = false, emptyText = 'Sin gastos.' }: { emptyText?: string; bars: Bar[]; reference?: { value: number; label: string }; ariaLabel: string; labelAll?: boolean }) {
   // Al pasar o tocar una barra, su valor reemplaza la referencia del máximo.
   const [active, setActive] = useState<string | null>(null);
   const max = Math.max(...bars.map((b) => b.value), reference?.value ?? 0, 0);
   const pct = (value: number) => (max > 0 ? (value / max) * 100 : 0);
-  const withValue = bars.filter((b) => b.value > 0);
+  const withValue = bars.filter((b) => b.known ?? b.value > 0);
   return (
     <div className={`bar-chart${labelAll ? ' bar-chart-even' : ''}`}>
       {/* Alternativa textual: los lectores de pantalla leen la tabla en lugar de las barras. */}
@@ -101,7 +104,7 @@ export function BarChart({ bars, reference, ariaLabel, labelAll = false }: { bar
         <caption>
           {ariaLabel}
           {reference && reference.value > 0 ? `. ${reference.label}` : ''}
-          {withValue.length === 0 ? '. Sin gastos.' : ''}
+          {withValue.length === 0 ? `. ${emptyText}` : ''}
         </caption>
         <tbody>
           {withValue.map((b) => (
@@ -139,7 +142,6 @@ export function EvolutionChart({ series, granularity, today }: { series: SeriesP
     const only = series[0];
     return <p className="chart-single">{only ? `${label(only.key)}: ${formatCOP(only.total)}` : null}</p>;
   }
-  const labelEvery = Math.max(1, Math.ceil(series.length / 4));
   const withSpend = series.filter((p) => p.total > 0);
   const average = withSpend.length ? Math.round(withSpend.reduce((s, p) => s + p.total, 0) / withSpend.length) : 0;
   const currentKey = today ? (granularity === 'day' ? today : today.slice(0, 7)) : '';
@@ -148,14 +150,40 @@ export function EvolutionChart({ series, granularity, today }: { series: SeriesP
       ariaLabel="Evolución del gasto"
       bars={series.map((p, i) => ({
         key: p.key,
-        // Etiquetas espaciadas; la última siempre se muestra y la anterior se omite si quedaría encima.
-        label:
-          i === series.length - 1 || (i % labelEvery === 0 && series.length - 1 - i > labelEvery) ? label(p.key) : '',
+        label: axisLabel(i, series.length, label(p.key)),
         value: p.total,
         title: `${label(p.key)}: ${formatCOP(p.total)}`,
         highlight: p.key === currentKey,
       }))}
       reference={withSpend.length > 1 ? { value: average, label: `Prom. ${formatCompactCOP(average)}` } : undefined}
+    />
+  );
+}
+
+/** Etiqueta de eje espaciada: la última siempre se muestra y la anterior se omite si quedaría encima. */
+function axisLabel(index: number, count: number, text: string): string {
+  const every = Math.max(1, Math.ceil(count / 4));
+  return index === count - 1 || (index % every === 0 && count - 1 - index > every) ? text : '';
+}
+
+/** Dinero disponible al cierre de cada día o mes. Las fechas futuras quedan vacías. */
+export function BalanceChart({ series, granularity }: { series: BalancePoint[]; granularity: Granularity }) {
+  const label = (key: string) => (granularity === 'day' ? formatShortDate(key) : formatMonth(key));
+  const last = series.filter((p) => p.balance !== null).at(-1);
+  if (!last) return <p className="card-note">No hay saldos conocidos en este período.</p>;
+  if (series.length === 1) return <p className="chart-single">{`${label(last.key)}: ${formatCOP(last.balance ?? 0)}`}</p>;
+  return (
+    <BarChart
+      ariaLabel="Evolución del dinero disponible"
+      emptyText="Sin saldo."
+      bars={series.map((p, i) => ({
+        key: p.key,
+        label: axisLabel(i, series.length, label(p.key)),
+        value: Math.max(p.balance ?? 0, 0),
+        title: p.balance === null ? `${label(p.key)}: sin dato` : `${label(p.key)}: ${formatCOP(p.balance)}`,
+        known: p.balance !== null,
+        highlight: p === last,
+      }))}
     />
   );
 }

@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useApp } from '../../app/AppContext';
 import { buildPath, ROUTES } from '../../app/router';
-import { useBreakdownRows, useBudgetStatuses, usePeriodAnalysis } from '../../app/useAnalysis';
+import { useBreakdownRows, useBudgetStatuses, usePeriodAnalysis, usePeriodMoney, usePosition } from '../../app/useAnalysis';
 import { useLookups } from '../../app/useLookups';
 import { formatRange, formatShortDate } from '../../domain/dates';
 import { formatCOP } from '../../domain/money';
@@ -9,11 +9,13 @@ import { pendingRecurring } from '../../domain/recurring';
 import { RecurringItem } from '../recurring/RecurringItem';
 import { BudgetCard } from '../budgets/BudgetCard';
 import { BigNumber } from '../components/BigNumber';
-import { BreakdownList, DeltaBadge, EvolutionChart, ShareBar } from '../components/Charts';
+import { BalanceChart, BreakdownList, DeltaBadge, EvolutionChart, ShareBar } from '../components/Charts';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { EntityIcon } from '../components/EntityIcon';
 import { EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
+import { MoneyCard } from '../home/MoneyCard';
+import { SmartSummary } from '../home/SmartSummary';
 import { PeriodSelector } from '../components/PeriodSelector';
 import { QuickEntryBar } from '../components/QuickEntryBar';
 import { Card } from '../components/ScreenHeader';
@@ -26,13 +28,18 @@ export function HomeScreen() {
   const { data, range, today, openExpenseForm } = useApp();
   const lookups = useLookups();
   const rows = useBreakdownRows();
-  const { stats, comparison } = usePeriodAnalysis();
+  const analysis = usePeriodAnalysis();
+  const { stats, comparison } = analysis;
+  const { income, net, balance } = usePeriodMoney(analysis);
+  const position = usePosition();
+  const [chart, setChart] = useState<'spend' | 'balance'>('spend');
   const budgets = useBudgetStatuses();
   const recent = data.expenses.slice(0, RECENT_COUNT);
   const top = stats.topCategory ? lookups.category(stats.topCategory.id) : null;
-  const hasAnyExpense = data.expenses.length > 0;
+  const isEmpty =
+    data.expenses.length + data.incomes.length + data.receivables.length === 0 && position.available === null && position.debt === 0;
 
-  if (!hasAnyExpense) {
+  if (isEmpty) {
     return (
       <div className="screen">
         <HomeHeader />
@@ -45,6 +52,7 @@ export function HomeScreen() {
             </button>
           </EmptyState>
         </Card>
+        <MoneyCard position={position} />
         <PendingRecurringCard />
         <BudgetTeaser hasBudgets={data.budgets.length > 0} />
       </div>
@@ -57,6 +65,7 @@ export function HomeScreen() {
       <div className="columns">
         <div className="column">
           <QuickEntryBar />
+          <MoneyCard position={position} />
           <PeriodSelector />
 
           <section className="hero" aria-label="Resumen del período">
@@ -78,6 +87,16 @@ export function HomeScreen() {
                 </>
               )}
             </div>
+            <div className="hero-facts even">
+              <a href={`#${ROUTES.incomes}`}>
+                Ingresos
+                <BigNumber value={formatCOP(income)} testId="period-income" />
+              </a>
+              <span>
+                Ingresos − gastos
+                <BigNumber value={formatCOP(net)} testId="period-net" />
+              </span>
+            </div>
             <div className="hero-facts">
               <span>
                 <strong data-testid="period-count">{stats.count}</strong> {stats.count === 1 ? 'gasto' : 'gastos'}
@@ -87,6 +106,8 @@ export function HomeScreen() {
               </span>
             </div>
           </section>
+
+          <SmartSummary analysis={analysis} income={income} />
 
           {stats.count === 0 ? (
             <Card>
@@ -126,6 +147,10 @@ export function HomeScreen() {
               />
             </div>
           )}
+        </div>
+
+        <div className="column">
+          <PendingRecurringCard />
 
           {budgets.length > 0 ? (
             <Card title="Presupuestos" action={<a href={`#${ROUTES.budgets}`} className="link">Gestionar</a>}>
@@ -138,10 +163,6 @@ export function HomeScreen() {
           ) : (
             <BudgetTeaser hasBudgets={data.budgets.length > 0} />
           )}
-        </div>
-
-        <div className="column">
-          <PendingRecurringCard />
 
           {stats.count > 0 && (
             <Card title="Por categoría" action={<a href={`#${ROUTES.analysis}`} className="link">Ver análisis</a>}>
@@ -157,19 +178,34 @@ export function HomeScreen() {
             </Card>
           )}
 
-          {stats.count > 0 && (
+          {(stats.count > 0 || position.available !== null) && (
             <Card title="Evolución">
-              <EvolutionChart series={stats.series} granularity={stats.granularity} today={today} />
+              {position.available !== null && (
+                <div className="chart-switch" role="group" aria-label="Qué mostrar">
+                  {(['spend', 'balance'] as const).map((id) => (
+                    <button key={id} type="button" className={`chip${chart === id ? ' selected' : ''}`} aria-pressed={chart === id} onClick={() => setChart(id)}>
+                      {id === 'spend' ? 'Gasto' : 'Disponible'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {chart === 'balance' && position.available !== null ? (
+                <BalanceChart series={balance} granularity={stats.granularity} />
+              ) : (
+                <EvolutionChart series={stats.series} granularity={stats.granularity} today={today} />
+              )}
             </Card>
           )}
 
-          <Card title="Gastos recientes" action={<a href={`#${ROUTES.expenses}`} className="link">Ver todos</a>}>
-            <ul className="expense-list">
-              {recent.map((e) => (
-                <ExpenseRow key={e.id} expense={e} showDate />
-              ))}
-            </ul>
-          </Card>
+          {recent.length > 0 && (
+            <Card title="Gastos recientes" action={<a href={`#${ROUTES.expenses}`} className="link">Ver todos</a>}>
+              <ul className="expense-list">
+                {recent.map((e) => (
+                  <ExpenseRow key={e.id} expense={e} showDate />
+                ))}
+              </ul>
+            </Card>
+          )}
         </div>
       </div>
     </div>
