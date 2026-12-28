@@ -15,7 +15,7 @@ function input(expenses: Expense[], options: { budget?: number; money?: Partial<
   const accounts = catalogs.accounts.map((a) =>
     a.id === 'acc-nu' ? { ...a, dueDay: options.nuDueDay ?? null } : a.id === 'acc-nequi' ? { ...a, initialBalance: options.nequi ?? null } : a,
   );
-  const records: MoneyRecords = { expenses, incomes: [], cardPayments: [], receivables: [], collections: [], ...options.money };
+  const records: MoneyRecords = { expenses, incomes: [], cardPayments: [], receivables: [], collections: [], transfers: [], ...options.money };
   const budgets: Budget[] = options.budget ? [{ id: 'b', categoryId: null, amount: options.budget, period: 'month', active: true, createdAt: NOW, updatedAt: NOW }] : [];
   return {
     preset: 'month',

@@ -1,4 +1,4 @@
-import type { Account, AccountKind, Category, PaymentMethod } from './types';
+import type { Account, AccountKind, Category, ID, PaymentMethod } from './types';
 import { normalizeText } from './text';
 
 interface CategorySeed {
@@ -33,7 +33,6 @@ const ACCOUNT_SEEDS: Array<[string, string]> = [
   ['Nu', 'landmark'],
   ['Otro banco', 'landmark'],
   ['Tarjeta débito', 'credit-card'],
-  ['Tarjeta crédito', 'credit-card'],
 ];
 
 /** Id de la cuenta Nu (datos iniciales y migración v4). */
@@ -94,31 +93,63 @@ export const SEED_ACCOUNT_DEFAULT_METHOD: Record<string, string> = {
   'acc-daviplata': 'pm-pago-movil',
   [NU_ACCOUNT_ID]: 'pm-tarjeta-credito',
   'acc-tarjeta-debito': 'pm-tarjeta-debito',
+  // Cuenta genérica de versiones anteriores a v6; ya no se crea.
   'acc-tarjeta-credito': 'pm-tarjeta-credito',
 };
 
 /** Nombres que representan a Nu, aunque el usuario haya creado la cuenta por su lado. */
 export const NU_NAMES: ReadonlySet<string> = new Set(['nu', 'nubank', 'nu bank', 'nu colombia']);
 
+/** Tipo de una cuenta de dinero propio, según su nombre e ícono (los datos antiguos pueden tener un emoji). */
+function inferOwnKind(account: { name: string; icon: string }): AccountKind {
+  const name = normalizeText(account.name);
+  if (/\b(efectivo|cash)\b/.test(name) || ['banknote', '💵'].includes(account.icon)) return 'cash';
+  if (/\b(nequi|daviplata|billetera)\b/.test(name) || ['smartphone', 'wallet', '📱', '📲', '👛'].includes(account.icon)) return 'wallet';
+  return 'bank';
+}
+
 /**
- * Deduce si una cuenta anterior a v5 es una tarjeta de crédito: por su método por
+ * Deduce el tipo de una cuenta anterior a v5. Es tarjeta de crédito por su método por
  * defecto, por llamarse "… crédito" o por ser Nu (salvo que use otro método).
  */
-export function inferAccountKind(account: { name: string; defaultPaymentMethodId?: string | null }): AccountKind {
+export function inferAccountKind(account: { name: string; icon: string; defaultPaymentMethodId?: string | null }): AccountKind {
   const name = normalizeText(account.name);
   if (account.defaultPaymentMethodId === 'pm-tarjeta-credito') return 'credit';
   if (/\bcredito\b/.test(name)) return 'credit';
-  return NU_NAMES.has(name) && !account.defaultPaymentMethodId ? 'credit' : 'asset';
+  return NU_NAMES.has(name) && !account.defaultPaymentMethodId ? 'credit' : inferOwnKind(account);
 }
 
-/** Completa los campos de v5 en una cuenta anterior (migración de la base y de respaldos). */
-export function upgradeAccount(account: Omit<Account, 'kind' | 'initialBalance' | 'dueDay'> & Partial<Account>): Account {
+/** Cuenta de una versión anterior: sin tipo (v1–v4) o con `asset` para todo el dinero propio (v5). */
+export type StoredAccount = Omit<Account, 'kind' | 'initialBalance' | 'dueDay'> & {
+  kind?: AccountKind | 'asset';
+  initialBalance?: number | null;
+  dueDay?: number | null;
+};
+
+/** Completa una cuenta anterior (migración de la base y de respaldos). Lo que el usuario ya eligió no cambia. */
+export function upgradeAccount(account: StoredAccount): Account {
   return {
     ...account,
-    kind: account.kind ?? inferAccountKind(account),
+    kind: account.kind === 'asset' ? inferOwnKind(account) : (account.kind ?? inferAccountKind(account)),
     initialBalance: account.initialBalance ?? null,
     dueDay: account.dueDay ?? null,
   };
+}
+
+const GENERIC_CARD_NAMES: ReadonlySet<string> = new Set(['tarjeta', 'credito', 'tarjeta credito', 'tarjeta de credito', 'tarjetas de credito']);
+
+/** Tarjeta sin nombre propio ("Tarjeta crédito"): puede ser la misma que otra ya identificada. */
+export function isGenericCard(account: Account): boolean {
+  return account.kind === 'credit' && GENERIC_CARD_NAMES.has(normalizeText(account.name));
+}
+
+/**
+ * Tarjetas genéricas que sobran: hay otra tarjeta con nombre propio y la genérica está vacía (sin
+ * registros, deuda ni día de pago). Si tiene algún dato se conserva; el usuario decide si la une.
+ */
+export function redundantGenericCards(accounts: readonly Account[], usedIds: ReadonlySet<ID>): Account[] {
+  if (!accounts.some((a) => a.kind === 'credit' && !a.archived && !isGenericCard(a))) return [];
+  return accounts.filter((a) => isGenericCard(a) && !usedIds.has(a.id) && !a.initialBalance && a.dueDay === null);
 }
 
 export function seedAccounts(now: string): Account[] {

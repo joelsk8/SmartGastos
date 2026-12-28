@@ -26,6 +26,12 @@ const LINKS: Array<{ path: string; label: string; icon: IconName; detail: (count
     detail: (c) => (c.recurring ? `${c.recurring} activos` : 'Arriendo, servicios, suscripciones'),
   },
   { path: ROUTES.incomes, label: 'Ingresos', icon: 'arrowDown', detail: (c) => (c.incomes ? `${c.incomes} ${c.incomes === 1 ? 'registrado' : 'registrados'}` : 'Sueldo, ventas y otros ingresos') },
+  {
+    path: ROUTES.transfers,
+    label: 'Transferencias',
+    icon: 'transfer',
+    detail: (c) => (c.transfers ? `${c.transfers} ${c.transfers === 1 ? 'registrada' : 'registradas'}` : 'Mueve dinero entre tus cuentas'),
+  },
   { path: ROUTES.cards, label: 'Tarjetas y deudas', icon: 'card', detail: (c) => (c.cards ? `${c.cards} ${c.cards === 1 ? 'activa' : 'activas'}` : 'Deuda, pagos y vencimientos') },
   {
     path: ROUTES.receivables,
@@ -65,6 +71,7 @@ export function MoreScreen() {
     budgets: data.budgets.filter((b) => b.active).length,
     recurring: data.recurring.filter((r) => r.active).length,
     incomes: data.incomes.length,
+    transfers: data.transfers.length,
     cards: position.cards.filter((c) => !c.account.archived).length,
     receivables: position.receivables.filter((r) => r.state !== 'collected').length,
     vocabulary: data.vocabulary.length,

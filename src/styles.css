@@ -335,6 +335,23 @@ a {
   white-space: nowrap;
 }
 
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* Origen → destino: se ve completo en varias líneas en lugar de cortarse. */
+.expense-desc.transfer-route {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.merge-action {
+  margin-top: 16px;
+}
+
 .screen-intro {
   padding: 0 4px 4px;
   color: var(--text-muted);

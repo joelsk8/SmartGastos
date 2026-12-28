@@ -13,9 +13,10 @@ export interface ImportSummary {
   cardPayments: number;
   receivables: number;
   collections: number;
+  transfers: number;
 }
 
-const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring', 'incomes', 'cardPayments', 'receivables', 'collections'] as const;
+const STORES = ['expenses', 'categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring', 'incomes', 'cardPayments', 'receivables', 'collections', 'transfers'] as const;
 
 export class BackupRepository {
   constructor(private readonly db: AppDB) {}
@@ -34,6 +35,7 @@ export class BackupRepository {
       cardPayments: await tx.objectStore('cardPayments').getAll(),
       receivables: await tx.objectStore('receivables').getAll(),
       collections: await tx.objectStore('collections').getAll(),
+      transfers: await tx.objectStore('transfers').getAll(),
     };
     await tx.done;
     return createBackup(data);
@@ -59,6 +61,7 @@ export class BackupRepository {
       ...data.cardPayments.map((p) => tx.objectStore('cardPayments').put(p)),
       ...data.receivables.map((r) => tx.objectStore('receivables').put(r)),
       ...data.collections.map((c) => tx.objectStore('collections').put(c)),
+      ...data.transfers.map((t) => tx.objectStore('transfers').put(t)),
     ]);
     await tx.done;
     return {
@@ -73,6 +76,7 @@ export class BackupRepository {
       cardPayments: data.cardPayments.length,
       receivables: data.receivables.length,
       collections: data.collections.length,
+      transfers: data.transfers.length,
     };
   }
 }

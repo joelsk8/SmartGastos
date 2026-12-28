@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { datasetToCsv, CSV_DATASETS } from '../domain/csv';
 import { InUseError, ValidationError } from '../domain/errors';
 import { computePosition } from '../domain/ledger';
+import type { Account } from '../domain/types';
 import { seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
 import { computePeriodStats } from '../domain/stats';
 import { expenseInput } from '../test/fixtures';
@@ -30,6 +31,7 @@ const setBalance = async (id: string, currentBalance: number | null) => {
 };
 const balanceOf = async (id: string) => (await position()).assets.find((s) => s.account.id === id)?.balance;
 const income = { amount: 2_000_000, description: ' Sueldo ', date: '2026-12-01', accountId: 'acc-bancolombia', type: 'salary' as const };
+const transfer = { fromAccountId: 'acc-nequi', toAccountId: 'acc-bancolombia', amount: 100_000, date: '2026-12-12', note: '' };
 const loan = { person: 'Juan', amount: 80_000, concept: 'Préstamo', date: '2026-12-02', accountId: 'acc-nequi', sourceAccountId: null };
 
 describe('ingresos y saldo', () => {
@@ -145,6 +147,7 @@ describe('respaldo y CSV', () => {
     await repos.cardPayments.create({ cardId: 'acc-nu', accountId: 'acc-bancolombia', amount: 50_000, date: '2026-12-15' });
     const r = await repos.receivables.create(loan);
     await repos.receivables.collect({ receivableId: r.id, accountId: 'acc-nequi', amount: 30_000, date: '2026-12-10' });
+    await repos.transfers.create({ ...transfer, note: 'Ahorro' });
     await repos.budgets.create({ categoryId: null, amount: 400_000, period: 'month', active: true });
   }
 
@@ -154,7 +157,7 @@ describe('respaldo y CSV', () => {
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
     const other = await openAppDB(`money-restore-${n}`);
     const restored = createRepositories(other);
-    expect(await restored.backup.importAll(backup)).toMatchObject({ expenses: 1, incomes: 1, cardPayments: 1, receivables: 1, collections: 1 });
+    expect(await restored.backup.importAll(backup)).toMatchObject({ expenses: 1, incomes: 1, cardPayments: 1, receivables: 1, collections: 1, transfers: 1 });
     expect(computePosition(await restored.accounts.list(), await loadMoneyRecords(other), TODAY)).toEqual(before);
     other.close();
   });
@@ -175,10 +178,10 @@ describe('respaldo y CSV', () => {
     await repos.expenses.create(expenseInput({ amount: 70_000, accountId: 'acc-nu' }));
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
     backup.schemaVersion = 3;
-    for (const key of ['incomes', 'cardPayments', 'receivables', 'collections']) delete backup.data[key];
+    for (const key of ['incomes', 'cardPayments', 'receivables', 'collections', 'transfers']) delete backup.data[key];
     for (const a of backup.data.accounts) for (const key of ['kind', 'initialBalance', 'dueDay']) delete a[key];
     await repos.backup.importAll(backup);
-    expect((await position()).cards.map((c) => c.account.name)).toEqual(['Nu', 'Tarjeta crédito']);
+    expect((await position()).cards.map((c) => c.account.name)).toEqual(['Nu']);
     expect(await position()).toMatchObject({ available: null, debt: 70_000 });
   });
 
@@ -197,6 +200,9 @@ describe('respaldo y CSV', () => {
     }
     expect(lines('movements')).toContain('2026-12-10;Gasto;Almuerzo;Nu;;200000;0;200000');
     expect(lines('movements')).toContain('2026-12-15;Pago de tarjeta;Pago Nu;Bancolombia;Nu;50000;-50000;-50000');
+    expect(lines('movements')).toContain('2026-12-12;Transferencia;Ahorro;Nequi;Bancolombia;100000;0;0');
+    expect(lines('transfers')[1]).toBe('2026-12-12;100000;Nequi;Bancolombia;Ahorro');
+    expect(lines('accounts').some((l) => l.startsWith('Nu;Tarjeta de crédito;-150000;'))).toBe(true);
     expect(lines('incomes')[1]).toBe('2026-12-01;2000000;Sueldo;Sueldo;Bancolombia');
     expect(lines('receivables')[1]).toBe('2026-12-02;Juan;Préstamo;80000;30000;50000;Cobro parcial;Nequi;');
     expect(lines('cards')[1]).toBe('Nu;150000;50000;;Activa');
@@ -204,7 +210,7 @@ describe('respaldo y CSV', () => {
   });
 });
 
-it('migración v4 → v5: conserva todo y convierte las compras con tarjeta en deuda', async () => {
+it('migración v4 → v6: conserva todo y convierte las compras con tarjeta en deuda', async () => {
   const name = `v4-${n}`;
   const now = '2026-12-01T00:00:00.000Z';
   const v4 = await openDB(name, 4, {
@@ -229,7 +235,137 @@ it('migración v4 → v5: conserva todo y convierte las compras con tarjeta en d
   expect(await migrated.getAll('expenses')).toEqual(before);
   const accounts = await createRepositories(migrated).accounts.list();
   for (const a of old) expect(accounts.find((x) => x.id === a.id)).toMatchObject(a);
-  expect(accounts.filter((a) => a.kind === 'credit').map((a) => a.name).sort()).toEqual(['Crédito Falabella', 'Nu', 'Tarjeta crédito']);
+  expect(accounts.filter((a) => a.kind === 'credit').map((a) => a.name).sort()).toEqual(['Crédito Falabella', 'Nu']);
   expect(computePosition(accounts, await loadMoneyRecords(migrated), TODAY)).toMatchObject({ available: null, debt: 200_000, receivable: 0 });
   migrated.close();
+});
+
+describe('transferencias', () => {
+  it('Nequi → Bancolombia: mueve ambos saldos, sin ingreso ni gasto; se edita y elimina', async () => {
+    await setBalance('acc-nequi', 300_000);
+    await setBalance('acc-bancolombia', 50_000);
+    const t = await repos.transfers.create({ ...transfer, note: '  Ahorro  ' });
+    expect(t.note).toBe('Ahorro');
+    expect([await balanceOf('acc-nequi'), await balanceOf('acc-bancolombia')]).toEqual([200_000, 150_000]);
+    expect((await position()).available).toBe(350_000);
+    expect(await repos.incomes.list()).toEqual([]);
+    expect(await repos.expenses.count()).toBe(0);
+
+    await repos.transfers.update(t.id, { ...transfer, amount: 40_000, toAccountId: 'acc-efectivo' });
+    expect([await balanceOf('acc-nequi'), await balanceOf('acc-bancolombia'), await balanceOf('acc-efectivo')]).toEqual([260_000, 50_000, 40_000]);
+    await repos.transfers.remove(t.id);
+    expect([await balanceOf('acc-nequi'), await balanceOf('acc-efectivo')]).toEqual([300_000, null]);
+  });
+
+  it('rechaza la misma cuenta, tarjetas y valores inválidos; la cuenta usada no se elimina', async () => {
+    await expect(repos.transfers.create({ ...transfer, toAccountId: 'acc-nequi' })).rejects.toThrow(/distinta/);
+    await expect(repos.transfers.create({ ...transfer, toAccountId: 'acc-nu' })).rejects.toThrow(/Registrar pago/);
+    await expect(repos.transfers.create({ ...transfer, fromAccountId: 'acc-nu' })).rejects.toThrow(/no una tarjeta/);
+    await expect(repos.transfers.create({ ...transfer, amount: 0 })).rejects.toBeInstanceOf(ValidationError);
+    await repos.transfers.create(transfer);
+    await expect(repos.accounts.remove('acc-nequi')).rejects.toBeInstanceOf(InUseError);
+  });
+});
+
+it('cambiar entre banco y billetera conserva el saldo', async () => {
+  await setBalance('acc-nequi', 80_000);
+  await repos.incomes.create({ ...income, accountId: 'acc-nequi', amount: 20_000 });
+  await repos.accounts.update('acc-nequi', { name: 'Nequi', icon: 'smartphone', kind: 'bank' });
+  expect(await balanceOf('acc-nequi')).toBe(100_000);
+});
+
+describe('tarjeta genérica duplicada', () => {
+  const now = '2026-12-01T00:00:00.000Z';
+  const audit = { createdAt: now, updatedAt: now };
+  const generic = { ...audit, id: 'acc-tarjeta-credito', name: 'Tarjeta crédito', icon: 'credit-card', archived: false, order: 7, defaultPaymentMethodId: 'pm-tarjeta-credito', kind: 'credit', initialBalance: null, dueDay: null };
+  type Seed = { generic?: object; expenseOn?: string; recurringOn?: string; card?: object };
+
+  /** Base v5 tal como la dejaba la versión 0.2.0: dinero propio como `asset` y la tarjeta genérica. */
+  async function openV5(seed: Seed = {}) {
+    const name = `v5-${n}-${Math.random()}`;
+    const v5 = await openDB(name, 5, {
+      upgrade(database) {
+        const expenses = database.createObjectStore('expenses', { keyPath: 'id' });
+        expenses.createIndex('by-account', 'accountId');
+        for (const store of ['categories', 'accounts', 'paymentMethods', 'budgets', 'vocabulary', 'recurring', 'incomes', 'cardPayments', 'receivables', 'collections']) database.createObjectStore(store, { keyPath: 'id' });
+        database.createObjectStore('meta');
+      },
+    });
+    for (const a of seedAccounts(now)) await v5.put('accounts', { ...a, kind: a.kind === 'credit' ? 'credit' : 'asset', ...(a.id === 'acc-nu' ? seed.card : {}) });
+    await v5.put('accounts', { ...generic, ...seed.generic });
+    await v5.put('expenses', { id: 'e1', ...expenseInput({ amount: 58_000, accountId: 'acc-nu' }), ...audit });
+    if (seed.expenseOn) await v5.put('expenses', { id: 'e2', ...expenseInput({ amount: 30_000, accountId: seed.expenseOn }), ...audit });
+    if (seed.recurringOn) await v5.put('recurring', { id: 'r1', accountId: seed.recurringOn, ...audit });
+    const before = await v5.getAll('expenses');
+    v5.close();
+    const migrated = await openAppDB(name);
+    const r = createRepositories(migrated);
+    const accounts = (await r.accounts.list()) as Account[];
+    const pos = async () => computePosition(await r.accounts.list(), await loadMoneyRecords(migrated), TODAY);
+    return { r, accounts, pos, before, after: await migrated.getAll('expenses'), db: migrated };
+  }
+
+  it('v5 → v6: vacía, se quita; deuda, gastos y saldos quedan iguales y los tipos se detallan', async () => {
+    const m = await openV5();
+    expect(m.after).toEqual(m.before);
+    const { cards, debt } = await m.pos();
+    expect(cards.map((c) => [c.account.name, c.debt])).toEqual([['Nu', 58_000]]);
+    expect(debt).toBe(58_000);
+    expect(Object.fromEntries(m.accounts.map((a) => [a.name, a.kind]))).toEqual({
+      Efectivo: 'cash', Nequi: 'wallet', Daviplata: 'wallet', Bancolombia: 'bank', Nu: 'credit', 'Otro banco': 'bank', 'Tarjeta débito': 'bank',
+    });
+    m.db.close();
+  });
+
+  it('funciona con cualquier tarjeta, no solo Nu', async () => {
+    const m = await openV5({ card: { name: 'Falabella' } });
+    expect((await m.pos()).cards.map((c) => c.account.name)).toEqual(['Falabella']);
+    m.db.close();
+  });
+
+  it.each<[string, Seed]>([
+    ['un gasto', { expenseOn: 'acc-tarjeta-credito' }],
+    ['un recurrente', { recurringOn: 'acc-tarjeta-credito' }],
+    ['deuda indicada', { generic: { initialBalance: -90_000 } }],
+    ['día de pago', { generic: { dueDay: 5 } }],
+    ['nombre propio', { generic: { name: 'Visa' } }],
+    ['ninguna otra tarjeta', { card: { kind: 'asset' } }],
+  ])('se conserva si tiene %s', async (_label, seed) => {
+    const m = await openV5(seed);
+    expect(m.accounts.some((a) => a.id === 'acc-tarjeta-credito')).toBe(true);
+    m.db.close();
+  });
+
+  it('unir tarjetas pasa compras, recurrentes, pagos y deuda sin perder ni duplicar nada', async () => {
+    const m = await openV5({ expenseOn: 'acc-tarjeta-credito', recurringOn: 'acc-tarjeta-credito', generic: { initialBalance: -10_000, dueDay: 5 } });
+    await m.r.cardPayments.create({ cardId: 'acc-tarjeta-credito', accountId: 'acc-nequi', amount: 15_000, date: '2026-12-15' });
+    const before = await m.pos();
+    expect(before.debt).toBe(83_000);
+    await expect(m.r.cardPayments.mergeCards('acc-tarjeta-credito', 'acc-nequi')).rejects.toThrow(/dos tarjetas/);
+    await m.r.cardPayments.mergeCards('acc-tarjeta-credito', 'acc-nu');
+    const { cards, debt } = await m.pos();
+    expect(debt).toBe(83_000);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ debt: 83_000, account: { name: 'Nu', dueDay: 5 } });
+    expect(cards[0]!.payments).toHaveLength(1);
+    expect((await m.r.expenses.list()).every((e) => e.accountId === 'acc-nu')).toBe(true);
+    expect((await m.db.getAll('recurring'))[0]?.accountId).toBe('acc-nu');
+    m.db.close();
+  });
+
+  it('un respaldo v4 se restaura con el mismo criterio', async () => {
+    await repos.expenses.create(expenseInput({ amount: 58_000, accountId: 'acc-nu' }));
+    const v4 = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
+    v4.schemaVersion = 4;
+    delete v4.data.transfers;
+    for (const a of v4.data.accounts) if (a.kind !== 'credit') a.kind = 'asset';
+    v4.data.accounts.push(generic);
+    await repos.backup.importAll(v4);
+    expect((await position()).cards.map((c) => [c.account.name, c.debt])).toEqual([['Nu', 58_000]]);
+    expect((await repos.accounts.get('acc-nequi')).kind).toBe('wallet');
+
+    v4.data.expenses[0].accountId = 'acc-tarjeta-credito';
+    await repos.backup.importAll(v4);
+    expect((await position()).cards.map((c) => [c.account.name, c.debt])).toEqual([['Nu', 0], ['Tarjeta crédito', 58_000]]);
+  });
 });

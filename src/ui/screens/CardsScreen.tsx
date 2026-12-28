@@ -7,6 +7,7 @@ import { useLookups } from '../../app/useLookups';
 import { formatShortDate } from '../../domain/dates';
 import type { CardStatus } from '../../domain/ledger';
 import { formatCOP } from '../../domain/money';
+import { isGenericCard } from '../../domain/seed';
 import { useCatalogActions } from '../catalog/useCatalogActions';
 import { accentFor } from '../components/accent';
 import { AmountField } from '../components/AmountField';
@@ -23,13 +24,15 @@ import { useAssetAccounts } from '../money/useAssetAccounts';
 const NEW_CARD = buildPath(ROUTES.accounts, { nueva: 'tarjeta' });
 const RECENT_PURCHASES = 10;
 
-type Open = { cardId: string; view: 'detail' | 'pay' } | null;
+type Open = { cardId: string; view: 'detail' | 'pay' | 'merge' } | null;
 
 export function CardsScreen() {
   const { cards, debt } = usePosition();
   const [open, setOpen] = useState<Open>(null);
   const active = cards.filter((c) => !c.account.archived);
   const inactive = cards.filter((c) => c.account.archived);
+  // Una tarjeta sin nombre propio junto a otra identificada suele ser la misma, registrada dos veces.
+  const generic = cards.some((c) => !isGenericCard(c.account)) ? cards.find((c) => isGenericCard(c.account)) : undefined;
   const current = cards.find((c) => c.account.id === open?.cardId);
 
   const list = (items: CardStatus[]) => (
@@ -73,14 +76,31 @@ export function CardsScreen() {
               {active.length} {active.length === 1 ? 'tarjeta activa' : 'tarjetas activas'}
             </span>
           </section>
+          {generic && (
+            <p className="origin-note">
+              <Icon name="card" size={16} />
+              <span>
+                ¿“{generic.account.name}” es la misma que otra de tus tarjetas?{' '}
+                <button type="button" className="link" onClick={() => setOpen({ cardId: generic.account.id, view: 'merge' })}>
+                  Unirlas
+                </button>
+              </span>
+            </p>
+          )}
           {active.length > 0 && <Card title="Activas">{list(active)}</Card>}
           {inactive.length > 0 && <Card title="Inactivas">{list(inactive)}</Card>}
         </>
       )}
       {current && open?.view === 'detail' && (
-        <CardDetailSheet card={current} onPay={() => setOpen({ cardId: current.account.id, view: 'pay' })} onClose={() => setOpen(null)} />
+        <CardDetailSheet
+          card={current}
+          onMerge={cards.length > 1 ? () => setOpen({ cardId: current.account.id, view: 'merge' }) : undefined}
+          onPay={() => setOpen({ cardId: current.account.id, view: 'pay' })}
+          onClose={() => setOpen(null)}
+        />
       )}
       {current && open?.view === 'pay' && <PaymentSheet card={current} onClose={() => setOpen(null)} />}
+      {current && open?.view === 'merge' && <MergeSheet card={current} others={cards.filter((c) => c !== current)} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -115,7 +135,7 @@ function CardItem({ card, onOpen }: { card: CardStatus; onOpen(view: 'detail' | 
   );
 }
 
-function CardDetailSheet({ card, onPay, onClose }: { card: CardStatus; onPay(): void; onClose(): void }) {
+function CardDetailSheet({ card, onPay, onMerge, onClose }: { card: CardStatus; onPay(): void; onMerge?: () => void; onClose(): void }) {
   const { data, repos, confirm } = useApp();
   const lookups = useLookups();
   const { run } = useCatalogActions();
@@ -175,6 +195,53 @@ function CardDetailSheet({ card, onPay, onClose }: { card: CardStatus; onPay(): 
         empty="Aún no hay compras con esta tarjeta."
         items={purchases.slice(0, RECENT_PURCHASES).map((e) => ({ id: e.id, label: e.description, date: e.date, amount: e.amount }))}
       />
+      {onMerge && (
+        <button type="button" className="chip merge-action" onClick={onMerge}>
+          Unir con otra tarjeta
+        </button>
+      )}
+    </Sheet>
+  );
+}
+
+/** Une dos cuentas que representan la misma tarjeta, sin perder compras, pagos ni deuda. */
+function MergeSheet({ card, others, onClose }: { card: CardStatus; others: CardStatus[]; onClose(): void }) {
+  const { repos } = useApp();
+  const { saving, save } = useFormSave(onClose);
+  const preferred = others.find((c) => !c.account.archived && !isGenericCard(c.account)) ?? others[0];
+  const [targetId, setTargetId] = useState(preferred?.account.id ?? '');
+  const target = others.find((c) => c.account.id === targetId);
+  if (!target) return null;
+
+  return (
+    <Sheet
+      title={`Unir ${card.account.name}`}
+      size="small"
+      onClose={onClose}
+      footer={
+        <button
+          type="button"
+          className="button button-primary button-grow"
+          disabled={saving}
+          onClick={() => void save(() => repos.cardPayments.mergeCards(card.account.id, target.account.id), `Unida con ${target.account.name}`)}
+        >
+          Unir tarjetas
+        </button>
+      }
+    >
+      <div className="form">
+        <SelectField
+          label="Es la misma tarjeta que"
+          name="targetId"
+          value={targetId}
+          options={others.map((c) => ({ id: c.account.id, label: c.account.name }))}
+          onChange={setTargetId}
+        />
+        <p className="card-note">
+          Las compras, los pagos y la deuda de {card.account.name} pasarán a {target.account.name}, que quedará con una deuda de{' '}
+          <strong>{formatCOP(Math.max(card.debt + target.debt, 0))}</strong>. {card.account.name} dejará de existir. No se puede deshacer.
+        </p>
+      </div>
     </Sheet>
   );
 }

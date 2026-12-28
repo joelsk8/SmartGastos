@@ -32,9 +32,9 @@ test.describe('registro rápido inteligente', () => {
     await expect(dialog.locator('input[name="amount"]')).toHaveValue('50.000');
     const question = dialog.getByRole('group', { name: '¿Qué cuenta?' });
     await expect(question).toBeVisible();
-    await question.getByRole('button', { name: 'Tarjeta crédito' }).click();
+    await question.getByRole('button', { name: 'Nu', exact: true }).click();
     await expect(question).toBeHidden();
-    await expect(dialog.getByRole('radiogroup', { name: 'Cuenta' }).getByRole('radio', { name: 'Tarjeta crédito' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.getByRole('radiogroup', { name: 'Cuenta' }).getByRole('radio', { name: 'Nu', exact: true })).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: 'Editar Mercado' })).toBeVisible();
@@ -62,7 +62,7 @@ test.describe('formulario', () => {
     const dialog = page.getByRole('dialog', { name: 'Nuevo gasto' });
     await dialog.getByRole('radiogroup', { name: 'Cuenta' }).getByRole('radio', { name: 'Daviplata' }).click();
     await expect(dialog.getByRole('radiogroup', { name: 'Método de pago' }).getByRole('radio', { name: 'Pago móvil' })).toHaveAttribute('aria-checked', 'true');
-    await dialog.getByRole('radiogroup', { name: 'Cuenta' }).getByRole('radio', { name: 'Tarjeta crédito' }).click();
+    await dialog.getByRole('radiogroup', { name: 'Cuenta' }).getByRole('radio', { name: 'Nu', exact: true }).click();
     await expect(dialog.getByRole('radiogroup', { name: 'Método de pago' }).getByRole('radio', { name: 'Tarjeta crédito' })).toHaveAttribute('aria-checked', 'true');
   });
 

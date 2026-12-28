@@ -1,10 +1,19 @@
 import { isValidISODate } from './dates';
 import type { FieldErrors } from './errors';
 import { formatCOP, MAX_AMOUNT } from './money';
-import type { Account, CardPaymentInput, CollectionInput, ID, IncomeInput, IncomeType, ReceivableInput } from './types';
+import type { Account, AccountKind, CardPaymentInput, CollectionInput, ID, IncomeInput, IncomeType, ReceivableInput, TransferInput } from './types';
 import { LIMITS } from './validation';
 
-/** Reglas de ingresos, pagos de tarjeta y dinero por cobrar. */
+/** Reglas de ingresos, pagos de tarjeta, transferencias y dinero por cobrar. */
+
+export const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
+  cash: 'Efectivo',
+  bank: 'Banco',
+  wallet: 'Billetera digital',
+  credit: 'Tarjeta de crédito',
+};
+
+export const ACCOUNT_KINDS = Object.keys(ACCOUNT_KIND_LABELS) as AccountKind[];
 
 export const INCOME_TYPE_LABELS: Record<IncomeType, string> = {
   salary: 'Sueldo',
@@ -33,6 +42,14 @@ export const normalizeCardPayment = (p: CardPaymentInput): CardPaymentInput => (
   accountId: p.accountId,
   amount: p.amount,
   date: p.date,
+});
+
+export const normalizeTransfer = (t: TransferInput): TransferInput => ({
+  fromAccountId: t.fromAccountId,
+  toAccountId: t.toAccountId,
+  amount: t.amount,
+  date: t.date,
+  note: clean(t.note),
 });
 
 export const normalizeReceivable = (r: ReceivableInput): ReceivableInput => ({
@@ -97,6 +114,20 @@ export function validateCardPayment(
     date: dateError(input.date),
     cardId: accounts.some((a) => a.id === input.cardId && a.kind === 'credit') ? null : 'Selecciona una tarjeta de crédito',
     accountId: assetAccountError(accounts, input.accountId, original?.accountId),
+  });
+}
+
+export function validateTransfer(input: TransferInput, accounts: readonly Account[], original: TransferInput | null = null): FieldErrors {
+  const toCard = accounts.some((a) => a.id === input.toAccountId && a.kind === 'credit');
+  return collect({
+    amount: amountError(input.amount),
+    date: dateError(input.date),
+    fromAccountId: assetAccountError(accounts, input.fromAccountId, original?.fromAccountId),
+    toAccountId: toCard
+      ? 'Para pagar una tarjeta usa Registrar pago en Tarjetas y deudas'
+      : (assetAccountError(accounts, input.toAccountId, original?.toAccountId) ??
+        (input.toAccountId === input.fromAccountId ? 'Elige una cuenta distinta a la de origen' : null)),
+    note: input.note.length > LIMITS.descriptionMax ? `Máximo ${LIMITS.descriptionMax} caracteres` : null,
   });
 }
 

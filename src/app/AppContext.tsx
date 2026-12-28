@@ -12,7 +12,7 @@ export interface AppData extends Catalogs, MoneyRecords {
 }
 
 export async function loadAppData(repos: Repositories): Promise<AppData> {
-  const [expenses, categories, accounts, paymentMethods, budgets, vocabulary, recurring, lastUsed, incomes, cardPayments, receivables, collections] = await Promise.all([
+  const [expenses, categories, accounts, paymentMethods, budgets, vocabulary, recurring, lastUsed, incomes, cardPayments, receivables, collections, transfers] = await Promise.all([
     repos.expenses.list(),
     repos.categories.list(),
     repos.accounts.list(),
@@ -25,8 +25,9 @@ export async function loadAppData(repos: Repositories): Promise<AppData> {
     repos.cardPayments.list(),
     repos.receivables.list(),
     repos.receivables.listCollections(),
+    repos.transfers.list(),
   ]);
-  return { expenses, categories, accounts, paymentMethods, budgets, vocabulary, recurring, lastUsed, incomes, cardPayments, receivables, collections };
+  return { expenses, categories, accounts, paymentMethods, budgets, vocabulary, recurring, lastUsed, incomes, cardPayments, receivables, collections, transfers };
 }
 
 export interface ExpenseFormRequest {

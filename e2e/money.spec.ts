@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { addExpense, addIncome, addReceivable, expectMoney, goTo, money, openApp, pickAccount, setBalance } from './helpers';
+import { addExpense, addIncome, addReceivable, addTransfer, expectMoney, goTo, money, openApp, pickAccount, setBalance } from './helpers';
 
 async function payCard(page: Page, card: string, from: string, amount: string | 'todo') {
   await page.goto('./#/mas/tarjetas');
@@ -164,6 +164,7 @@ test('respaldo y CSV incluyen ingresos, pagos y por cobrar', async ({ page }) =>
   await payCard(page, 'Nu', 'Bancolombia', '50000');
   await expectMoney(page, 'total-debt', '$ 150.000');
   await addReceivable(page, { amount: '80000', person: 'Juan', concept: 'Préstamo' });
+  await addTransfer(page, { amount: '20000', from: 'Bancolombia', to: 'Nequi', note: 'Ahorro' });
 
   await page.goto('./#/mas/respaldo');
   const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar JSON' }).click()]);
@@ -172,10 +173,12 @@ test('respaldo y CSV incluyen ingresos, pagos y por cobrar', async ({ page }) =>
   await page.getByRole('button', { name: 'Exportar CSV' }).click();
   const sheet = page.getByRole('dialog', { name: 'Exportar CSV' });
   await sheet.getByRole('radio', { name: 'Movimientos' }).click();
-  await expect(sheet.getByTestId('csv-scope')).toContainText('4 filas');
+  await expect(sheet.getByTestId('csv-scope')).toContainText('5 filas');
   const [csv] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Descargar CSV' }).click()]);
   expect(csv.suggestedFilename()).toMatch(/^smartgastos-movimientos-/);
-  expect(await readFile(await csv.path(), 'utf8')).toContain('Pago de tarjeta;Pago Nu;Bancolombia;Nu;50000;-50000;-50000');
+  const rows = await readFile(await csv.path(), 'utf8');
+  expect(rows).toContain('Pago de tarjeta;Pago Nu;Bancolombia;Nu;50000;-50000;-50000');
+  expect(rows).toContain('Transferencia;Ahorro;Bancolombia;Nequi;20000;0;0');
 
   // Se altera el estado y se restaura el respaldo.
   await payCard(page, 'Nu', 'Bancolombia', 'todo');
@@ -188,6 +191,8 @@ test('respaldo y CSV incluyen ingresos, pagos y por cobrar', async ({ page }) =>
   await expectMoney(page, 'available', '$ 550.000');
   await expectMoney(page, 'debt', '$ 150.000');
   await expectMoney(page, 'receivable', '$ 80.000');
+  await page.goto('./#/mas/transferencias');
+  await expect(page.getByRole('button', { name: /Bancolombia → Nequi/ })).toContainText('Ahorro');
 });
 
 test('una base v4 existente se migra sola al abrir la versión nueva', async ({ page }) => {
@@ -221,6 +226,7 @@ test('una base v4 existente se migra sola al abrir la versión nueva', async ({ 
         accounts.put({ ...account, id: 'acc-nequi', name: 'Nequi', order: 0, defaultPaymentMethodId: null });
         accounts.put({ ...account, id: 'acc-nu', name: 'Nu', order: 1, defaultPaymentMethodId: 'pm-tarjeta-credito' });
         const expense = { time: '10:00', date, categoryId: 'cat-ropa', subcategoryId: null, paymentMethodId: 'pm-tarjeta-credito', note: '', ...audit };
+        accounts.put({ ...account, id: 'acc-tarjeta-credito', name: 'Tarjeta crédito', order: 2, defaultPaymentMethodId: 'pm-tarjeta-credito' });
         expenses.put({ ...expense, id: 'e1', amount: 200000, description: 'Zapatos', accountId: 'acc-nu' });
         expenses.put({ ...expense, id: 'e2', amount: 30000, description: 'Medias', accountId: 'acc-nequi' });
       };
@@ -235,9 +241,13 @@ test('una base v4 existente se migra sola al abrir la versión nueva', async ({ 
   await expectMoney(page, 'debt', '$ 200.000');
   await expect(page.getByTestId('available')).toHaveText('Sin saldo');
   expect(money(await page.getByRole('button', { name: 'Editar Zapatos' }).textContent())).toContain('$ 200.000');
+  // La tarjeta genérica vacía era la misma que Nu: solo queda Nu.
+  await page.goto('./#/mas/tarjetas');
+  await expect(page.getByRole('button', { name: /^Ver / })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Ver Nu/ })).toBeVisible();
 });
 
-test('ingresos y pagos funcionan sin conexión', async ({ page, context }) => {
+test('ingresos, pagos y transferencias funcionan sin conexión', async ({ page, context }) => {
   await openApp(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
@@ -248,7 +258,79 @@ test('ingresos y pagos funcionan sin conexión', async ({ page, context }) => {
   await goTo(page, 'Inicio');
   await addExpense(page, { amount: '100000', description: 'Camisa', category: 'Ropa', account: 'Nu' });
   await payCard(page, 'Nu', 'Nequi', 'todo');
+  await addTransfer(page, { amount: '150000', from: 'Nequi', to: 'Bancolombia' });
+  await page.goto('./#/mas/tarjetas');
   await expectMoney(page, 'total-debt', '$ 0');
   await goTo(page, 'Inicio');
   await expectMoney(page, 'available', '$ 400.000');
+});
+
+test('transferencia Nequi → Bancolombia: mueve los saldos sin ser ingreso ni gasto', async ({ page }) => {
+  await openApp(page);
+  await setBalance(page, 'Nequi', '300000');
+  await setBalance(page, 'Bancolombia', '50000');
+  await goTo(page, 'Inicio');
+  await page.getByRole('link', { name: 'Transferir' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva transferencia' });
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog.getByText('Selecciona una cuenta')).toBeVisible();
+  await expect(dialog.getByLabel('Cuenta de destino').locator('option', { hasText: 'Nu' })).toHaveCount(0);
+  await dialog.locator('input[name="amount"]').fill('100000');
+  await pickAccount(dialog.getByLabel('Cuenta de origen'), 'Nequi');
+  await pickAccount(dialog.getByLabel('Cuenta de destino'), 'Bancolombia');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toBeHidden();
+
+  const expectBalances = async (nequi: string, bancolombia: string) => {
+    await page.goto('./#/mas/cuentas');
+    for (const [name, value] of [['Nequi', nequi], ['Bancolombia', bancolombia]] as const) {
+      const card = page.locator('.wallet-card').filter({ has: page.getByText(name, { exact: true }) });
+      await expect.poll(async () => money(await card.textContent())).toContain(value);
+    }
+  };
+  await expectBalances('$ 200.000', '$ 150.000');
+  await goTo(page, 'Inicio');
+  await expectMoney(page, 'available', '$ 350.000');
+  await expectMoney(page, 'period-income', '$ 0');
+  await expectMoney(page, 'period-total', '$ 0');
+
+  await page.goto('./#/mas/transferencias');
+  await page.getByRole('button', { name: /Nequi → Bancolombia/ }).click();
+  const edit = page.getByRole('dialog', { name: 'Editar transferencia' });
+  await edit.locator('input[name="amount"]').fill('40000');
+  await edit.getByRole('button', { name: 'Guardar' }).click();
+  await expect(edit).toBeHidden();
+  await expectBalances('$ 260.000', '$ 90.000');
+  await page.goto('./#/mas/transferencias');
+  await page.getByRole('button', { name: /Nequi → Bancolombia/ }).click();
+  await page.getByRole('button', { name: 'Eliminar transferencia' }).click();
+  await page.getByRole('dialog', { name: 'Eliminar transferencia' }).getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await expect(page.getByText('Aún no tienes transferencias')).toBeVisible();
+  await expectBalances('$ 300.000', '$ 50.000');
+});
+
+test('Nu es una sola tarjeta; una genérica con compras se une sin perder datos', async ({ page }) => {
+  await openApp(page);
+  await addExpense(page, { amount: '58000', description: 'Zapatos', category: 'Ropa', account: 'Nu' });
+  await page.goto('./#/mas/tarjetas');
+  await expect(page.getByRole('button', { name: /^Ver / })).toHaveCount(1);
+  await page.goto('./#/mas/cuentas');
+  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'Tarjetas de crédito' }) }).locator('.wallet-card')).toHaveText(/Nu/);
+
+  await page.getByRole('button', { name: 'Nueva' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva cuenta' });
+  await dialog.getByLabel('Nombre').fill('Tarjeta crédito');
+  await dialog.getByRole('radio', { name: 'Tarjeta de crédito' }).click();
+  await dialog.getByLabel('Deuda actual').fill('30000');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto('./#/mas/tarjetas');
+  await expectMoney(page, 'total-debt', '$ 88.000');
+  await page.getByRole('button', { name: 'Unirlas' }).click();
+  const merge = page.getByRole('dialog', { name: 'Unir Tarjeta crédito' });
+  await expect(merge).toContainText('88.000');
+  await merge.getByRole('button', { name: 'Unir tarjetas' }).click();
+  await expect(merge).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Ver / })).toHaveCount(1);
+  await expectMoney(page, 'total-debt', '$ 88.000');
 });

@@ -28,6 +28,10 @@ export function MoneyCard({ position }: { position: FinancialPosition }) {
           <a href={`#${ROUTES.accounts}`} className="link">
             {position.available === null ? 'Indicar saldos' : 'Ver cuentas'}
           </a>
+          {' · '}
+          <a href={`#${buildPath(ROUTES.transfers, { nuevo: '1' })}`} className="link">
+            Transferir
+          </a>
         </p>
       </div>
       <div className="money-tiles">

@@ -40,7 +40,7 @@ test('la interfaz no muestra emojis como íconos', async ({ page }) => {
   await page.getByLabel('Registro rápido').fill('18000 almuerzo NU');
   await page.locator('.quick-bar-wrap').getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('button', { name: /Editar Almuerzo/ })).toBeVisible();
-  for (const path of ['./', './#/gastos', './#/analisis', './#/mas', './#/mas/categorias', './#/mas/cuentas', './#/mas/metodos', './#/mas/presupuestos', './#/mas/recurrentes', './#/mas/vocabulario', './#/mas/respaldo', './#/nuevo']) {
+  for (const path of ['./', './#/gastos', './#/analisis', './#/mas', './#/mas/categorias', './#/mas/cuentas', './#/mas/metodos', './#/mas/presupuestos', './#/mas/recurrentes', './#/mas/transferencias', './#/mas/vocabulario', './#/mas/respaldo', './#/nuevo']) {
     await page.goto(path);
     await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toBeVisible();
     const text = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('option')].map((o) => o.textContent).join(' '));

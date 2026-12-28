@@ -80,9 +80,11 @@ export const ACCOUNT_KEYWORDS: Record<string, string[]> = {
   'acc-daviplata': ['davi'],
   'acc-bancolombia': ['bancol', 'bc'],
   'acc-nu': ['nubank'],
-  'acc-tarjeta-credito': ['tc', 'credito'],
   'acc-tarjeta-debito': ['td', 'debito'],
 };
+
+/** Sirven para cualquier cuenta de tipo tarjeta de crédito; con varias tarjetas, se pregunta cuál. */
+export const CREDIT_CARD_KEYWORDS = ['tarjeta credito', 'tc', 'credito'];
 
 export const PAYMENT_METHOD_KEYWORDS: Record<string, string[]> = {
   'pm-efectivo': ['cash'],

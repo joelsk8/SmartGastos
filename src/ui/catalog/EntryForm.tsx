@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ValidationError, errorMessage, type FieldErrors } from '../../domain/errors';
 import { formatNumber } from '../../domain/money';
+import { ACCOUNT_KIND_LABELS, ACCOUNT_KINDS } from '../../domain/moneyRecords';
 import type { AccountKind } from '../../domain/types';
 import { LIMITS } from '../../domain/validation';
 import { useApp } from '../../app/AppContext';
@@ -20,10 +21,8 @@ export interface EntryValues {
   dueDay?: number | null;
 }
 
-const ACCOUNT_KINDS: Array<{ id: AccountKind; label: string; icon: string }> = [
-  { id: 'asset', label: 'Dinero propio', icon: 'wallet' },
-  { id: 'credit', label: 'Tarjeta de crédito', icon: 'credit-card' },
-];
+const KIND_ICONS: Record<AccountKind, EntityIconKey> = { cash: 'banknote', bank: 'landmark', wallet: 'smartphone', credit: 'credit-card' };
+const KIND_OPTIONS = ACCOUNT_KINDS.map((id) => ({ id, label: ACCOUNT_KIND_LABELS[id], icon: KIND_ICONS[id] }));
 
 /** `''` → sin indicar; admite 0 y un signo menos inicial. */
 function parseMoney(text: string): number | null {
@@ -123,10 +122,18 @@ export function EntryForm({ id, initial, icons, showColor = false, methodOptions
         <>
           <ChipGroup
             label="Tipo de cuenta"
-            options={ACCOUNT_KINDS}
+            options={KIND_OPTIONS}
             value={values.kind}
-            // Saldo y deuda no son intercambiables: al cambiar de tipo se vuelve a preguntar.
-            onChange={(kind) => setValues((v) => ({ ...v, kind: kind as AccountKind, money: kind === initial.kind ? initial.money : null }))}
+            // Saldo y deuda no son intercambiables: al pasar a tarjeta (o al revés) se vuelve a preguntar.
+            onChange={(id) => {
+              const kind = id as AccountKind;
+              const isCard = (k?: AccountKind) => k === 'credit';
+              setValues((v) => ({
+                ...v,
+                kind,
+                money: isCard(kind) === isCard(v.kind) ? v.money : isCard(kind) === isCard(initial.kind) ? initial.money : null,
+              }));
+            }}
             error={errors.kind}
           />
           <TextField
@@ -138,7 +145,7 @@ export function EntryForm({ id, initial, icons, showColor = false, methodOptions
             onChange={(text) => setValues((v) => ({ ...v, money: parseMoney(text) }))}
             hint={
               values.kind === 'credit'
-                ? 'Incluye las compras ya registradas con esta tarjeta. Corrígela si no coincide con tu extracto.'
+                ? 'Esta cuenta es la tarjeta: sus compras suben la deuda. Incluye las ya registradas; corrígela si no coincide con tu extracto.'
                 : 'Lo que tienes hoy en esta cuenta. Desde ahí se actualiza con cada movimiento. Déjalo vacío para no llevar su saldo.'
             }
           />

@@ -5,8 +5,8 @@ import { isValidColor, validateExpense } from './validation';
 import { isValidISODate } from './dates';
 import { receivableStatus } from './ledger';
 import { MAX_AMOUNT } from './money';
-import { isValidDueDay, validateCardPayment, validateCollection, validateIncome, validateReceivable } from './moneyRecords';
-import { upgradeAccount } from './seed';
+import { ACCOUNT_KINDS, isValidDueDay, validateCardPayment, validateCollection, validateIncome, validateReceivable, validateTransfer } from './moneyRecords';
+import { redundantGenericCards, upgradeAccount, type StoredAccount } from './seed';
 import type {
   Account,
   Budget,
@@ -22,6 +22,7 @@ import type {
   Receivable,
   RecurringExpense,
   RecurringFrequency,
+  Transfer,
   VocabularyTerm,
 } from './types';
 import { normalizeTerm, validateVocabulary } from './vocabulary';
@@ -31,8 +32,9 @@ export const BACKUP_APP = 'SmartGastos';
  * v1: Fase 1. v2: presupuestos y método por defecto de las cuentas.
  * v3: vocabulario personal, gastos recurrentes y origen recurrente del gasto.
  * v4: ingresos, pagos de tarjeta, por cobrar, cobros y tipo/saldo de las cuentas.
+ * v5: transferencias y tipo detallado de las cuentas (efectivo, banco, billetera, tarjeta).
  */
-export const BACKUP_SCHEMA_VERSION = 4;
+export const BACKUP_SCHEMA_VERSION = 5;
 
 export interface BackupData {
   categories: Category[];
@@ -46,6 +48,7 @@ export interface BackupData {
   cardPayments: CardPayment[];
   receivables: Receivable[];
   collections: Collection[];
+  transfers: Transfer[];
 }
 
 export interface BackupFile {
@@ -122,16 +125,16 @@ function parseAccount(raw: unknown, methodIds: ReadonlySet<string>): Account {
     fail(`método por defecto inválido en la cuenta "${base.name}"`);
   }
   const { kind, initialBalance = null, dueDay = null } = raw as Json;
-  if (kind !== undefined && kind !== 'asset' && kind !== 'credit') fail(`tipo inválido en la cuenta "${base.name}"`);
+  if (kind !== undefined && kind !== 'asset' && !(ACCOUNT_KINDS as unknown[]).includes(kind)) fail(`tipo inválido en la cuenta "${base.name}"`);
   if (initialBalance !== null && (!Number.isInteger(initialBalance) || Math.abs(initialBalance as number) > MAX_INITIAL_BALANCE)) {
     fail(`saldo inválido en la cuenta "${base.name}"`);
   }
   if (!isValidDueDay(dueDay)) fail(`día de pago inválido en la cuenta "${base.name}"`);
-  // Las cuentas de respaldos anteriores a v4 no traen tipo: se deduce igual que al migrar la base.
+  // Antes de v4 no hay tipo y en v4 el dinero propio era 'asset': se deduce igual que al migrar la base.
   return upgradeAccount({
     ...base,
     defaultPaymentMethodId: (value as string | null | undefined) ?? null,
-    kind,
+    kind: kind as StoredAccount['kind'],
     initialBalance: initialBalance as number | null,
     dueDay,
   });
@@ -264,6 +267,16 @@ function parseMoneyRecords(data: Json, accounts: readonly Account[]) {
   return { incomes, cardPayments, receivables, collections };
 }
 
+/** Transferencias entre cuentas propias (v5). */
+function parseTransfers(data: Json, accounts: readonly Account[]): Transfer[] {
+  const transfers = requireArray(data, 'transfers').map(
+    (r) => parseRecord(r, 'la transferencia', ['fromAccountId', 'toAccountId', 'date', 'note']) as unknown as Transfer,
+  );
+  checkUniqueIds(transfers, 'transferencias');
+  for (const t of transfers) checkErrors(`transferencia ${t.id}`, validateTransfer(t, accounts, t));
+  return transfers;
+}
+
 /** Valida completamente un respaldo (estructura y referencias) antes de importarlo. */
 export function parseBackup(input: unknown): BackupFile {
   if (!isObject(input) || input.app !== BACKUP_APP) fail('no es un archivo de SmartGastos');
@@ -326,10 +339,19 @@ export function parseBackup(input: unknown): BackupFile {
       ? parseMoneyRecords(data, catalogs.accounts)
       : { incomes: [], cardPayments: [], receivables: [], collections: [] };
 
+  const transfers = input.schemaVersion >= 5 ? parseTransfers(data, catalogs.accounts) : [];
+
+  // Los respaldos anteriores a v5 traen la tarjeta genérica: se quita si sobra, igual que en la base.
+  if (input.schemaVersion < 5) {
+    const used = new Set([...expenses.map((e) => e.accountId), ...recurring.map((r) => r.accountId), ...money.cardPayments.map((p) => p.cardId)]);
+    const redundant = redundantGenericCards(catalogs.accounts, used);
+    catalogs.accounts = catalogs.accounts.filter((a) => !redundant.includes(a));
+  }
+
   return {
     app: BACKUP_APP,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: isString(input.exportedAt) ? input.exportedAt : '',
-    data: { ...catalogs, expenses, budgets, vocabulary, recurring, ...money },
+    data: { ...catalogs, expenses, budgets, vocabulary, recurring, ...money, transfers },
   };
 }

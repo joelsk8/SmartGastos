@@ -42,13 +42,16 @@ export interface CatalogEntry extends Auditable {
   order: number;
 }
 
-/** `asset`: dinero propio (efectivo, banco, billetera). `credit`: tarjeta de crédito; sus gastos son deuda. */
-export type AccountKind = 'asset' | 'credit';
+/**
+ * Tipo de cuenta. `credit` es una tarjeta de crédito: la propia cuenta es el instrumento y su saldo
+ * negativo es la deuda. Las demás son dinero propio. (En v5 todas las propias eran `asset`.)
+ */
+export type AccountKind = 'cash' | 'bank' | 'wallet' | 'credit';
 
 export interface Account extends CatalogEntry {
   /** Método que se preselecciona al elegir esta cuenta (p. ej. Nequi → Pago móvil). */
   defaultPaymentMethodId: ID | null;
-  /** v5 */
+  /** v5; v6 distingue efectivo, banco y billetera. */
   kind: AccountKind;
   /**
    * v5: saldo previo a los movimientos registrados (negativo = deuda). El saldo actual siempre
@@ -185,6 +188,19 @@ export interface Collection extends Auditable {
 
 export type CollectionInput = Omit<Collection, 'id' | 'createdAt' | 'updatedAt'>;
 
+/** v6: dinero que pasa de una cuenta propia a otra. No es un ingreso ni un gasto. */
+export interface Transfer extends Auditable {
+  id: ID;
+  /** Origen y destino: cuentas propias distintas (nunca una tarjeta; eso es un pago). */
+  fromAccountId: ID;
+  toAccountId: ID;
+  amount: number;
+  date: ISODate;
+  note: string;
+}
+
+export type TransferInput = Omit<Transfer, 'id' | 'createdAt' | 'updatedAt'>;
+
 /** Registros que mueven dinero o deuda: con ellos se calcula todo el balance. */
 export interface MoneyRecords {
   expenses: Expense[];
@@ -192,6 +208,7 @@ export interface MoneyRecords {
   cardPayments: CardPayment[];
   receivables: Receivable[];
   collections: Collection[];
+  transfers: Transfer[];
 }
 
 export interface DateRange {

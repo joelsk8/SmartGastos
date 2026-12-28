@@ -79,6 +79,18 @@ export async function addIncome(page: Page, i: { amount: string; description: st
   await expect(dialog).toBeHidden();
 }
 
+export async function addTransfer(page: Page, t: { amount: string; from: string; to: string; note?: string }) {
+  await page.goto('./#/mas/transferencias');
+  await page.getByRole('button', { name: 'Nueva' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva transferencia' });
+  await dialog.locator('input[name="amount"]').fill(t.amount);
+  await pickAccount(dialog.getByLabel('Cuenta de origen'), t.from);
+  await pickAccount(dialog.getByLabel('Cuenta de destino'), t.to);
+  if (t.note) await dialog.getByLabel('Nota (opcional)').fill(t.note);
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toBeHidden();
+}
+
 export async function addReceivable(page: Page, r: { amount: string; person: string; concept: string; account?: string; source?: string }) {
   await page.goto('./#/mas/por-cobrar');
   await page.getByRole('button', { name: 'Nuevo' }).click();

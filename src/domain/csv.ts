@@ -1,6 +1,6 @@
 import { computeBudgetStatus, BUDGET_PERIOD_LABELS } from './budgets';
 import { computePosition, RECEIVABLE_STATE_LABELS } from './ledger';
-import { INCOME_TYPE_LABELS } from './moneyRecords';
+import { ACCOUNT_KIND_LABELS, INCOME_TYPE_LABELS } from './moneyRecords';
 import type { Budget, Catalogs, Expense, ID, ISODate, MoneyRecords } from './types';
 
 /**
@@ -78,7 +78,7 @@ export function expensesToCsv(expenses: readonly Expense[], catalogs: Catalogs, 
   return toCsv(CSV_COLUMNS, rows, separator);
 }
 
-export type CsvDataset = 'expenses' | 'incomes' | 'movements' | 'accounts' | 'cards' | 'cardPayments' | 'receivables' | 'collections' | 'budgets';
+export type CsvDataset = 'expenses' | 'incomes' | 'movements' | 'accounts' | 'cards' | 'cardPayments' | 'transfers' | 'receivables' | 'collections' | 'budgets';
 
 /** Hojas que se pueden exportar: nombre y parte del archivo. */
 export const CSV_DATASETS: Array<{ id: CsvDataset; label: string; file: string }> = [
@@ -88,6 +88,7 @@ export const CSV_DATASETS: Array<{ id: CsvDataset; label: string; file: string }
   { id: 'accounts', label: 'Cuentas', file: 'cuentas' },
   { id: 'cards', label: 'Tarjetas y deudas', file: 'tarjetas' },
   { id: 'cardPayments', label: 'Pagos de tarjetas', file: 'pagos-tarjetas' },
+  { id: 'transfers', label: 'Transferencias', file: 'transferencias' },
   { id: 'receivables', label: 'Por cobrar', file: 'por-cobrar' },
   { id: 'collections', label: 'Cobros', file: 'cobros' },
   { id: 'budgets', label: 'Presupuestos', file: 'presupuestos' },
@@ -123,6 +124,8 @@ function datasetTable(dataset: Exclude<CsvDataset, 'expenses'>, data: ExportData
         }),
         ...data.incomes.map((i) => [i.date, 'Ingreso', i.description, '', accountName(i.accountId), i.amount, i.amount, 0]),
         ...data.cardPayments.map((p) => [p.date, 'Pago de tarjeta', `Pago ${accountName(p.cardId)}`, accountName(p.accountId), accountName(p.cardId), p.amount, -p.amount, -p.amount]),
+        // Entre cuentas propias: el dinero cambia de lugar, no de cantidad.
+        ...data.transfers.map((t) => [t.date, 'Transferencia', t.note, accountName(t.fromAccountId), accountName(t.toAccountId), t.amount, 0, 0]),
         ...data.receivables.map((r) => [r.date, 'Por cobrar', `${r.person}: ${r.concept}`, accountName(r.sourceAccountId), '', r.amount, r.sourceAccountId ? -r.amount : 0, 0]),
         ...data.collections.map((c) => {
           const r = receivables.get(c.receivableId);
@@ -142,7 +145,7 @@ function datasetTable(dataset: Exclude<CsvDataset, 'expenses'>, data: ExportData
       ]);
       return {
         columns: ['Cuenta', 'Tipo', 'Saldo actual', 'Estado'],
-        rows: data.accounts.map((a) => [a.name, a.kind === 'credit' ? 'Tarjeta de crédito' : 'Dinero propio', balances.get(a.id) ?? '', status(a.archived)]),
+        rows: data.accounts.map((a) => [a.name, ACCOUNT_KIND_LABELS[a.kind], balances.get(a.id) ?? '', status(a.archived)]),
       };
     }
     case 'cards':
@@ -160,6 +163,11 @@ function datasetTable(dataset: Exclude<CsvDataset, 'expenses'>, data: ExportData
       return {
         columns: ['Fecha', 'Valor', 'Tarjeta', 'Cuenta de origen'],
         rows: data.cardPayments.map((p) => [p.date, p.amount, accountName(p.cardId), accountName(p.accountId)]),
+      };
+    case 'transfers':
+      return {
+        columns: ['Fecha', 'Valor', 'Cuenta de origen', 'Cuenta de destino', 'Nota'],
+        rows: data.transfers.map((t) => [t.date, t.amount, accountName(t.fromAccountId), accountName(t.toAccountId), t.note]),
       };
     case 'receivables':
       return {

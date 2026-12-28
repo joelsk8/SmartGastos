@@ -14,6 +14,7 @@ import { IncomesScreen } from '../ui/screens/IncomesScreen';
 import { MoreScreen } from '../ui/screens/MoreScreen';
 import { ReceivablesScreen } from '../ui/screens/ReceivablesScreen';
 import { RecurringScreen } from '../ui/screens/RecurringScreen';
+import { TransfersScreen } from '../ui/screens/TransfersScreen';
 import { VocabularyScreen } from '../ui/screens/VocabularyScreen';
 import { useApp } from './AppContext';
 import { replacePath, ROUTES, useHashRoute, type Route } from './router';
@@ -31,6 +32,8 @@ function Screen({ route }: { route: Route }) {
       return <IncomesScreen params={route.params} />;
     case ROUTES.cards:
       return <CardsScreen />;
+    case ROUTES.transfers:
+      return <TransfersScreen params={route.params} />;
     case ROUTES.receivables:
       return <ReceivablesScreen params={route.params} />;
     case ROUTES.budgets:

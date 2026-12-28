@@ -7,6 +7,7 @@ export const ROUTES = {
   more: '/mas',
   incomes: '/mas/ingresos',
   cards: '/mas/tarjetas',
+  transfers: '/mas/transferencias',
   receivables: '/mas/por-cobrar',
   budgets: '/mas/presupuestos',
   recurring: '/mas/recurrentes',

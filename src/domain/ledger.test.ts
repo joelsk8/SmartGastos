@@ -8,7 +8,7 @@ const TODAY = '2026-12-20';
 const audit = { createdAt: NOW, updatedAt: NOW };
 
 function records(overrides: Partial<MoneyRecords> = {}): MoneyRecords {
-  return { expenses: [], incomes: [], cardPayments: [], receivables: [], collections: [], ...overrides };
+  return { expenses: [], incomes: [], cardPayments: [], receivables: [], collections: [], transfers: [], ...overrides };
 }
 
 /** Cuentas iniciales con saldo indicado en las que se pasen. */
@@ -53,10 +53,22 @@ describe('computePosition', () => {
     expect(cardOf(position, 'acc-nu').payments).toHaveLength(1);
   });
 
+  it('una transferencia mueve dinero entre cuentas sin cambiar el disponible', () => {
+    const position = computePosition(
+      accounts({ 'acc-nequi': 300_000, 'acc-bancolombia': 50_000 }),
+      records({ transfers: [{ id: 't1', fromAccountId: 'acc-nequi', toAccountId: 'acc-bancolombia', amount: 100_000, date: '2026-12-15', note: '', ...audit }] }),
+      TODAY,
+    );
+    const balance = (id: string) => position.assets.find((s) => s.account.id === id)?.balance;
+    expect(balance('acc-nequi')).toBe(200_000);
+    expect(balance('acc-bancolombia')).toBe(150_000);
+    expect(position.available).toBe(350_000);
+  });
+
   it('un saldo a favor en una tarjeta no compensa la deuda de otra', () => {
     const position = computePosition(
-      accounts({ 'acc-nu': 30_000 }),
-      records({ expenses: [makeExpense({ amount: 80_000, accountId: 'acc-tarjeta-credito' })] }),
+      [...accounts({ 'acc-nu': 30_000 }), { ...accounts().find((a) => a.id === 'acc-nu')!, id: 'visa', name: 'Visa' }],
+      records({ expenses: [makeExpense({ amount: 80_000, accountId: 'visa' })] }),
       TODAY,
     );
     expect(cardOf(position, 'acc-nu').debt).toBe(-30_000);

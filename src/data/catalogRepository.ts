@@ -36,7 +36,7 @@ export interface CatalogEntryInput {
   icon: string;
   /** Solo para cuentas. */
   defaultPaymentMethodId?: ID | null;
-  /** Solo para cuentas; si se omite, no cambia (en una cuenta nueva, dinero propio). */
+  /** Solo para cuentas; si se omite, no cambia (en una cuenta nueva, banco). */
   kind?: AccountKind;
   /** Solo para cuentas: saldo actual (negativo = deuda). `null` = sin indicar; si se omite, no cambia. */
   currentBalance?: number | null;
@@ -72,16 +72,17 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
     if (methodId && !(await this.db.get('paymentMethods', methodId))) {
       throw new ValidationError({ defaultPaymentMethodId: 'El método de pago no existe' });
     }
-    const kind = input.kind ?? current?.kind ?? 'asset';
+    const kind = input.kind ?? current?.kind ?? 'bank';
     const dueDay = kind === 'credit' ? (input.dueDay === undefined ? (current?.dueDay ?? null) : input.dueDay) : null;
     if (!isValidDueDay(dueDay)) throw new ValidationError({ dueDay: 'Elige un día entre 1 y 31' });
 
     const records = await loadMoneyRecords(this.db);
-    const kindChanged = current !== null && current.kind !== kind;
+    // Entre efectivo, banco y billetera el saldo no cambia de sentido; hacia o desde tarjeta, sí.
+    const kindChanged = current !== null && (current.kind === 'credit') !== (kind === 'credit');
     if (kindChanged) {
       const usage = countAccountUsage(records, id);
       if (kind === 'credit' ? usage.asAsset > 0 : usage.asCard > 0) {
-        throw new ValidationError({ kind: 'No se puede cambiar el tipo: la cuenta ya tiene ingresos, pagos o cobros registrados' });
+        throw new ValidationError({ kind: 'No se puede cambiar el tipo: la cuenta ya tiene ingresos, pagos, cobros o transferencias' });
       }
     }
     // El signo del saldo depende del tipo: al cambiarlo, el saldo anterior deja de tener sentido.
@@ -144,7 +145,7 @@ export class CatalogRepository<S extends CatalogStoreName = CatalogStoreName> {
     return USAGE_INDEX[this.store as CatalogStoreName];
   }
 
-  /** Gastos, recurrentes y (en cuentas) ingresos, pagos y cobros que lo usan. */
+  /** Gastos, recurrentes y (en cuentas) ingresos, pagos, cobros y transferencias que lo usan. */
   async usageCount(id: string): Promise<number> {
     const [expenses, recurring] = await Promise.all([this.db.countFromIndex('expenses', this.usageIndex, id), this.db.getAll('recurring')]);
     const own = expenses + countRecurringUsage(recurring, USAGE_FIELD[this.store as CatalogStoreName], id);

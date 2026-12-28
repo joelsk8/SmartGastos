@@ -9,6 +9,7 @@ import { IncomeRepository } from './incomeRepository';
 import { ReceivableRepository } from './receivableRepository';
 import { RecurringRepository } from './recurringRepository';
 import { SettingsRepository } from './settingsRepository';
+import { TransferRepository } from './transferRepository';
 import { VocabularyRepository } from './vocabularyRepository';
 
 /**
@@ -31,6 +32,7 @@ export interface Repositories {
   incomes: Port<IncomeRepository>;
   cardPayments: Port<CardPaymentRepository>;
   receivables: Port<ReceivableRepository>;
+  transfers: Port<TransferRepository>;
   settings: Port<SettingsRepository>;
   backup: Port<BackupRepository>;
 }
@@ -47,6 +49,7 @@ export function createRepositories(db: AppDB): Repositories {
     incomes: new IncomeRepository(db),
     cardPayments: new CardPaymentRepository(db),
     receivables: new ReceivableRepository(db),
+    transfers: new TransferRepository(db),
     settings: new SettingsRepository(db),
     backup: new BackupRepository(db),
   };

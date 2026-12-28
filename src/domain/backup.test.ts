@@ -9,7 +9,7 @@ const budget = (overrides: Record<string, unknown> = {}) => ({
 });
 
 function validBackup() {
-  return JSON.parse(JSON.stringify(createBackup({ ...seedCatalogs(), expenses: [makeExpense(), makeExpense({ subcategoryId: null })], budgets: [], vocabulary: [], recurring: [], incomes: [], cardPayments: [], receivables: [], collections: [] })));
+  return JSON.parse(JSON.stringify(createBackup({ ...seedCatalogs(), expenses: [makeExpense(), makeExpense({ subcategoryId: null })], budgets: [], vocabulary: [], recurring: [], incomes: [], cardPayments: [], receivables: [], collections: [], transfers: [] })));
 }
 
 describe('parseBackup', () => {
@@ -54,7 +54,7 @@ describe('respaldos v2 (presupuestos y método por defecto)', () => {
     const backup = validBackup();
     backup.data.budgets = [budget(), budget({ id: 'b2', categoryId: null, period: 'year' })];
     const parsed = parseBackup(backup);
-    expect(parsed.schemaVersion).toBe(4);
+    expect(parsed.schemaVersion).toBe(5);
     expect(parsed.data.budgets).toHaveLength(2);
     expect(parsed.data.accounts.find((a) => a.id === 'acc-nequi')?.defaultPaymentMethodId).toBe('pm-pago-movil');
   });
@@ -141,12 +141,12 @@ describe('respaldos v3 (vocabulario y recurrentes)', () => {
     const parsed = parseBackup(v2);
     expect(parsed.data.vocabulary).toEqual([]);
     expect(parsed.data.recurring).toEqual([]);
-    expect(parsed.schemaVersion).toBe(4);
+    expect(parsed.schemaVersion).toBe(5);
   });
 
   it('rechaza respaldos de una versión futura', () => {
     const future = validBackup();
-    future.schemaVersion = 5;
+    future.schemaVersion = 6;
     expect(() => parseBackup(future)).toThrow(/versión no soportada/);
   });
 });

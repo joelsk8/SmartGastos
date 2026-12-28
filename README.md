@@ -19,7 +19,8 @@ Centro financiero personal: **gastos, ingresos, saldo, tarjetas y dinero por cob
   - Los gastos generados muestran un ícono y su origen.
 - **Ingresos**: valor, fecha, descripción, cuenta de destino y tipo opcional. Suman al saldo de la cuenta y no cambian los presupuestos.
 - **Saldo y disponible**: en *Más → Cuentas* indicas cuánto tienes hoy y se actualiza con cada movimiento. Una cuenta sin saldo indicado empieza a contar desde su primer ingreso; sin ninguno de los dos se muestra *Sin saldo*, no una cifra inventada.
-- **Tarjetas y deudas**: un gasto con tarjeta cuenta en las estadísticas y aumenta su deuda, sin tocar el disponible. El pago (parcial o total) baja la deuda y el saldo de la cuenta usada, y **no** es otro gasto. Incluye día de pago opcional, historial y tarjetas inactivas (archivadas).
+- **Transferencias**: dinero entre cuentas propias (origen, destino, valor, fecha y nota). Baja una y sube la otra; no es ingreso ni gasto. Pagar una tarjeta se hace en *Tarjetas y deudas*.
+- **Tarjetas y deudas**: la cuenta de tipo *Tarjeta de crédito* **es** la tarjeta y lleva su propia deuda; no hay otra tarjeta genérica aparte. Un gasto con tarjeta cuenta en las estadísticas y aumenta su deuda, sin tocar el disponible. El pago (parcial o total) baja la deuda y el saldo de la cuenta usada, y **no** es otro gasto. Incluye día de pago opcional, historial y tarjetas inactivas (archivadas). Si una tarjeta quedó registrada dos veces, **Unir** pasa sus compras, pagos y deuda a la otra.
 - **Por cobrar**: persona, valor, motivo, fecha y cuenta esperada, con cobros parciales e historial. Si prestaste el dinero, puedes indicar de qué cuenta salió.
 - **SmartResumen**: avisos y frases calculados en el dispositivo con reglas fijas (`domain/insights.ts`), sin IA ni red.
 - **Inicio**: dinero disponible, deudas, por cobrar, ingresos y diferencia, SmartResumen, total, promedios, máximo, categoría principal, comparación con el período anterior, proyección, pagos recurrentes pendientes, presupuestos, distribución, evolución y gastos recientes.
@@ -62,7 +63,7 @@ npm run test:e2e   # E2E con Playwright (compila y levanta el preview)
 npm run typecheck  # TypeScript estricto
 ```
 
-- **Unitarias**: dominio, intérprete, vocabulario, recurrentes, CSV, respaldos y repositorios. Incluyen las migraciones desde v1, v2, v3 y v4 con datos reales.
+- **Unitarias**: dominio, intérprete, vocabulario, recurrentes, CSV, respaldos y repositorios. Incluyen las migraciones desde v1 hasta v5 con datos reales.
 - **E2E**: corren contra el build de producción servido en `/SmartGastos/`, igual que en Pages, en móvil (Pixel 7) y escritorio. Cubren CRUD, registro rápido, vocabulario, recurrentes (sin duplicados), CSV, respaldo, persistencia tras recargar, funcionamiento offline, teclado y accesibilidad con axe.
 
 ## Arquitectura
@@ -99,8 +100,9 @@ El saldo, la deuda y lo pendiente por cobrar **no se guardan**: `domain/ledger.t
 | Pago de tarjeta | baja | baja | no |
 | Préstamo que sale de una cuenta | baja | — | no |
 | Cobro | sube | — | no |
+| Transferencia entre cuentas | igual | — | no |
 
-El presupuesto es solo un límite de gasto: no interviene en el balance. Lo que decide si un gasto es deuda es el **tipo de la cuenta** (no el método de pago).
+El presupuesto es solo un límite de gasto: no interviene en el balance. Lo que decide si un gasto es deuda es el **tipo de la cuenta** (efectivo, banco, billetera digital o tarjeta de crédito), no el método de pago.
 
 ### Migrar a Capacitor + SQLite
 
@@ -127,17 +129,20 @@ Los datos viven en IndexedDB (`smartgastos`). Al iniciar, la app solicita `navig
 | v3 | Vocabulario (índice único por término), gastos recurrentes e índice de origen en los gastos |
 | v4 | Agrega la cuenta **Nu** (si no existe una equivalente), sin tocar otros registros |
 | v5 | Ingresos, pagos de tarjeta, por cobrar y cobros; tipo, saldo inicial y día de pago en las cuentas |
+| v6 | Transferencias; el dinero propio se distingue en efectivo, banco y billetera; se quita la tarjeta genérica si sobra |
 
 En v5, Nu, Tarjeta crédito y las cuentas cuyo método por defecto es la tarjeta de crédito pasan a ser tarjetas; los gastos que ya tenían forman su deuda. Si ya habías pagado una parte, corrige la *Deuda actual* en Cuentas.
 
-Las migraciones solo agregan datos y nunca modifican ni eliminan gastos. IndexedDB no permite volver a una versión anterior, así que la forma de revertir es el respaldo JSON. Si la app está abierta en otra pestaña con una versión antigua, esa pestaña se recarga sola.
+En v6, la cuenta genérica *Tarjeta crédito* se elimina solo si está vacía (sin gastos, recurrentes, pagos, deuda ni día de pago) y ya hay otra tarjeta activa con nombre propio. Si tiene algún dato se conserva y la app ofrece unirla.
+
+Las migraciones nunca modifican ni eliminan gastos. IndexedDB no permite volver a una versión anterior, así que la forma de revertir es el respaldo JSON. Si la app está abierta en otra pestaña con una versión antigua, esa pestaña se recarga sola.
 
 ## Respaldo y exportación
 
-- **Respaldo JSON** (Más → Respaldo de datos): exporta e importa todo (gastos, catálogos, ingresos, pagos de tarjeta, por cobrar, presupuestos, vocabulario y recurrentes).
+- **Respaldo JSON** (Más → Respaldo de datos): exporta e importa todo (gastos, catálogos, ingresos, transferencias, pagos de tarjeta, por cobrar, presupuestos, vocabulario y recurrentes).
   - La importación se valida por completo y reemplaza los datos en una sola transacción: si algo falla, no cambia nada.
-  - Los respaldos v1, v2 y v3 siguen funcionando.
-- **CSV**: disponible en *Gastos* (exporta exactamente lo filtrado) y en *Respaldo* (gastos, ingresos, movimientos, cuentas, tarjetas, pagos, por cobrar, cobros o presupuestos).
+  - Los respaldos v1 a v4 siguen funcionando.
+- **CSV**: disponible en *Gastos* (exporta exactamente lo filtrado) y en *Respaldo* (gastos, ingresos, movimientos, cuentas, tarjetas, pagos, transferencias, por cobrar, cobros o presupuestos).
   - Columnas de gastos: fecha, hora, valor, descripción, categoría, subcategoría, cuenta, método de pago, nota y recurrente.
   - Incluye BOM UTF-8 y se puede elegir el separador: `;` para Excel en español o `,` para Excel en inglés y Google Sheets.
   - Los valores que empiezan por `=`, `+`, `-` o `@` se neutralizan para evitar la inyección de fórmulas.

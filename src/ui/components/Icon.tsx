@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveX,
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   BookOpen,
   CalendarDays,
@@ -83,6 +84,7 @@ const ICONS = {
   trending: TrendingUp,
   arrowUp: ArrowUpRight,
   arrowDown: ArrowDownLeft,
+  transfer: ArrowLeftRight,
   handCoins: HandCoins,
 } satisfies Record<string, LucideIcon>;
 

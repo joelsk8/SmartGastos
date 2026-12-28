@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useApp } from '../../app/AppContext';
 import { replacePath, ROUTES } from '../../app/router';
 import { usePosition } from '../../app/useAnalysis';
-import { useLookups } from '../../app/useLookups';
 import type { CatalogPort } from '../../data';
 import type { CatalogEntryInput } from '../../data/catalogRepository';
 import { formatCOP } from '../../domain/money';
+import { ACCOUNT_KIND_LABELS } from '../../domain/moneyRecords';
 import type { Account, CatalogEntry } from '../../domain/types';
 import { EntryForm, type EntryValues } from '../catalog/EntryForm';
 import { WalletCard } from '../catalog/EntryRow';
@@ -42,11 +42,22 @@ const CONFIG: Record<CatalogKind, KindConfig> = {
 
 type Editing = (CatalogEntry & Partial<Account>) | 'new' | null;
 
+const isCard = (item: CatalogEntry & Partial<Account>) => item.kind === 'credit';
+
+function AccountGroup({ title, items, render }: { title: string; items: CatalogEntry[]; render(items: CatalogEntry[]): ReactNode }) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <h2 className="section-title">{title}</h2>
+      {render(items)}
+    </section>
+  );
+}
+
 /** Administración de cuentas o métodos de pago (misma lógica, distinto repositorio). */
 export function CatalogScreen({ kind, params }: { kind: CatalogKind; params?: URLSearchParams }) {
   const { data, repos, refresh, notify } = useApp();
   const { run, removeOrArchive } = useCatalogActions();
-  const lookups = useLookups();
   const position = usePosition();
   /** Desde Tarjetas se llega con el formulario abierto (?nueva=tarjeta o ?editar=id) y se vuelve allí al cerrar. */
   const fromCards = Boolean(params?.has('nueva') || params?.has('editar'));
@@ -70,18 +81,18 @@ export function CatalogScreen({ kind, params }: { kind: CatalogKind; params?: UR
     return card ? card.debt : (position.assets.find((s) => s.account.id === id)?.balance ?? null);
   };
 
-  /** Las cuentas muestran su saldo o deuda; sin saldo indicado, el método que se elige solo al usarlas. */
+  /** Las cuentas muestran su saldo o deuda; sin saldo indicado, su tipo. */
   const detailOf = (item: CatalogEntry & Partial<Account>) => {
     if (kind !== 'accounts') return undefined;
     const money = moneyOf(item.id);
     if (item.kind === 'credit') return money ? (money > 0 ? `Debes ${formatCOP(money)}` : `A favor ${formatCOP(-money)}`) : 'Sin deuda';
-    return money !== null ? formatCOP(money) : (lookups.paymentMethod(item.defaultPaymentMethodId ?? '')?.name ?? 'Sin método fijo');
+    return money !== null ? formatCOP(money) : item.kind && ACCOUNT_KIND_LABELS[item.kind];
   };
 
   /** Traduce el saldo del formulario al del repositorio; si no se tocó, se omite para no alterarlo. */
   const toInput = ({ money = null, ...values }: EntryValues): CatalogEntryInput => {
     if (kind !== 'accounts') return values;
-    const sameKind = current !== null && current.kind === values.kind;
+    const sameKind = current !== null && (current.kind === 'credit') === (values.kind === 'credit');
     if (current && sameKind && money === moneyOf(current.id)) return values;
     if (money === null) return { ...values, currentBalance: sameKind && values.kind === 'credit' ? 0 : null };
     return { ...values, currentBalance: values.kind === 'credit' ? 0 - money : money };
@@ -115,7 +126,14 @@ export function CatalogScreen({ kind, params }: { kind: CatalogKind; params?: UR
           </button>
         }
       />
-      {renderList(active)}
+      {kind === 'accounts' ? (
+        <>
+          <AccountGroup title="Dinero propio" items={active.filter((i) => !isCard(i))} render={renderList} />
+          <AccountGroup title="Tarjetas de crédito" items={active.filter(isCard)} render={renderList} />
+        </>
+      ) : (
+        renderList(active)
+      )}
       {archived.length > 0 && (
         <section>
           <h2 className="section-title">Archivados</h2>
@@ -173,7 +191,7 @@ export function CatalogScreen({ kind, params }: { kind: CatalogKind; params?: UR
               color: '',
               defaultPaymentMethodId: current?.defaultPaymentMethodId ?? null,
               ...(kind === 'accounts' && {
-                kind: current ? current.kind : params?.has('nueva') ? ('credit' as const) : ('asset' as const),
+                kind: current ? current.kind : params?.has('nueva') ? ('credit' as const) : ('bank' as const),
                 money: current ? moneyOf(current.id) : null,
                 dueDay: current?.dueDay ?? null,
               }),

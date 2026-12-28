@@ -39,7 +39,7 @@ describe('datos iniciales', () => {
 
   it('crea las cuentas y métodos de pago', async () => {
     expect((await repos.accounts.list()).map((a) => a.name)).toEqual([
-      'Efectivo', 'Nequi', 'Daviplata', 'Bancolombia', 'Nu', 'Otro banco', 'Tarjeta débito', 'Tarjeta crédito',
+      'Efectivo', 'Nequi', 'Daviplata', 'Bancolombia', 'Nu', 'Otro banco', 'Tarjeta débito',
     ]);
     expect((await repos.paymentMethods.list()).map((m) => m.name)).toEqual([
       'Efectivo', 'Tarjeta débito', 'Tarjeta crédito', 'Transferencia', 'PSE', 'Pago móvil', 'Otro',
@@ -49,7 +49,7 @@ describe('datos iniciales', () => {
   it('no duplica los datos iniciales al reabrir', async () => {
     await reopen();
     expect(await repos.categories.list()).toHaveLength(13);
-    expect(await repos.accounts.list()).toHaveLength(8);
+    expect(await repos.accounts.list()).toHaveLength(7);
   });
 });
 
@@ -172,14 +172,14 @@ describe('BackupRepository', () => {
     await repos.accounts.create({ name: 'Lulo', icon: '💳', defaultPaymentMethodId: 'pm-tarjeta-credito' });
     await repos.budgets.create({ categoryId: 'cat-alimentacion', amount: 500000, period: 'month', active: true });
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
-    expect(backup.schemaVersion).toBe(4);
+    expect(backup.schemaVersion).toBe(5);
 
     await repos.expenses.create(expenseInput({ description: 'Posterior' }));
     await repos.categories.create({ name: 'Temporal', icon: '', color: '#000000' });
     await repos.budgets.create({ categoryId: null, amount: 1, period: 'week', active: true });
 
     const summary = await repos.backup.importAll(backup);
-    expect(summary).toMatchObject({ expenses: 1, categories: 13, accounts: 9, paymentMethods: 7, budgets: 1, vocabulary: 0, recurring: 0 });
+    expect(summary).toMatchObject({ expenses: 1, categories: 13, accounts: 8, paymentMethods: 7, budgets: 1, vocabulary: 0, recurring: 0 });
     expect((await repos.expenses.list()).map((e) => e.description)).toEqual(['Respaldado']);
     expect((await repos.categories.list()).some((c) => c.name === 'Temporal')).toBe(false);
     expect((await repos.budgets.list()).map((b) => b.categoryId)).toEqual(['cat-alimentacion']);
@@ -413,7 +413,7 @@ describe('respaldo con datos v3', () => {
   it('exporta e importa vocabulario, recurrentes y el origen de los gastos', async () => {
     await repos.vocabulary.create({ term: 'guandolo', categoryId: 'cat-alimentacion', subcategoryId: null });
     const r = await repos.recurring.create({
-      description: 'Netflix', amount: 38900, categoryId: 'cat-suscripciones', subcategoryId: null, accountId: 'acc-tarjeta-credito',
+      description: 'Netflix', amount: 38900, categoryId: 'cat-suscripciones', subcategoryId: null, accountId: 'acc-nu',
       paymentMethodId: 'pm-tarjeta-credito', frequency: 'month', nextDate: '2026-12-15', active: true,
     });
     const generated = await repos.recurring.register(r.id, '2026-12-15');
@@ -430,7 +430,7 @@ describe('respaldo con datos v3', () => {
   });
 });
 
-describe('migraciones v2 → v5', () => {
+describe('migraciones v2 → v6', () => {
   it('conserva gastos, presupuestos y configuración sin duplicar; agrega los almacenes nuevos', async () => {
     const name = `v2-${n}`;
     // Base de datos tal como la dejaba la Fase 2 (versión 2).
@@ -459,7 +459,7 @@ describe('migraciones v2 → v5', () => {
     v2.close();
 
     const migrated = await openAppDB(name);
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     const r = createRepositories(migrated);
     const expenses = await r.expenses.list();
     expect(expenses).toHaveLength(50);

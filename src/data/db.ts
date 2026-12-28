@@ -1,10 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
-import { NU_ACCOUNT_ID, NU_NAMES, SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods, upgradeAccount } from '../domain/seed';
+import { NU_ACCOUNT_ID, NU_NAMES, SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods, redundantGenericCards, upgradeAccount } from '../domain/seed';
 import { normalizeText } from '../domain/text';
-import type { Account, Budget, CardPayment, Category, Collection, Expense, Income, PaymentMethod, Receivable, RecurringExpense, VocabularyTerm } from '../domain/types';
+import type { Account, Budget, CardPayment, Category, Collection, Expense, Income, PaymentMethod, Receivable, RecurringExpense, Transfer, VocabularyTerm } from '../domain/types';
 
 export const DB_NAME = 'smartgastos';
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 export interface SmartGastosSchema extends DBSchema {
   expenses: {
@@ -36,6 +36,8 @@ export interface SmartGastosSchema extends DBSchema {
   /** v5: dinero por cobrar y sus cobros. */
   receivables: { key: string; value: Receivable };
   collections: { key: string; value: Collection; indexes: { 'by-receivable': string } };
+  /** v6: transferencias entre cuentas propias. */
+  transfers: { key: string; value: Transfer };
   /** Preferencias y metadatos clave/valor. */
   meta: { key: string; value: unknown };
 }
@@ -126,6 +128,25 @@ async function migrateV5(db: AppDB, tx: UpgradeTx) {
 }
 
 /**
+ * v6: transferencias y tipo detallado de las cuentas. Además quita la cuenta genérica "Tarjeta crédito"
+ * solo si está vacía y ya hay una tarjeta con nombre propio (como Nu): eran el mismo instrumento.
+ * Con cualquier registro o deuda se conserva intacta.
+ */
+async function migrateV6(db: AppDB, tx: UpgradeTx) {
+  db.createObjectStore('transfers', { keyPath: 'id' });
+  const store = tx.objectStore('accounts');
+  const accounts = (await store.getAll()).map(upgradeAccount);
+  for (const account of accounts) await store.put(account);
+  const [expenses, recurring, payments] = await Promise.all([
+    tx.objectStore('expenses').getAll(),
+    tx.objectStore('recurring').getAll(),
+    tx.objectStore('cardPayments').getAll(),
+  ]);
+  const used = new Set([...expenses.map((e) => e.accountId), ...recurring.map((r) => r.accountId), ...payments.map((p) => p.cardId)]);
+  for (const card of redundantGenericCards(accounts, used)) await store.delete(card.id);
+}
+
+/**
  * Abre la base de datos local. Cada versión nueva agrega su función de
  * migración y se encadena aquí sin modificar las anteriores.
  */
@@ -137,6 +158,7 @@ export function openAppDB(name: string = DB_NAME): Promise<AppDB> {
       if (oldVersion < 3) migrateV3(db, tx);
       if (oldVersion < 4) await migrateV4(tx);
       if (oldVersion < 5) await migrateV5(db, tx);
+      if (oldVersion < 6) await migrateV6(db, tx);
     },
     // Otra pestaña (o una versión nueva tras actualizar la PWA) necesita migrar:
     // se cierra esta conexión para no bloquearla y se recarga con el código nuevo.

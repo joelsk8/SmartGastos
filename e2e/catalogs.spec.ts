@@ -42,7 +42,7 @@ test('una categoría en uso se archiva en lugar de eliminarse', async ({ page })
 
 test('administrar cuentas', async ({ page }) => {
   await openApp(page, './#/mas/cuentas');
-  await expect(page.locator('.entry-row')).toHaveCount(8);
+  await expect(page.locator('.entry-row')).toHaveCount(7);
   await expect(page.locator('.entry-name', { hasText: /^Nu$/ })).toBeVisible();
   await page.getByRole('button', { name: 'Nueva' }).click();
   await page.getByRole('dialog', { name: 'Nueva cuenta' }).locator('input[name="name"]').fill('Lulo');
@@ -60,7 +60,7 @@ test('administrar cuentas', async ({ page }) => {
   await page.locator('.entry-row').filter({ has: page.locator('.entry-name', { hasText: /^Lulo$/ }) }).click();
   await page.getByRole('button', { name: 'Eliminar' }).click();
   await page.getByRole('dialog', { name: 'Eliminar' }).getByRole('button', { name: 'Eliminar' }).click();
-  await expect(page.locator('.entry-row')).toHaveCount(8);
+  await expect(page.locator('.entry-row')).toHaveCount(7);
 });
 
 test('administrar métodos de pago', async ({ page }) => {

@@ -8,7 +8,7 @@ import type { Account, CardPayment, Collection, DateRange, ID, ISODate, MoneyRec
  * Son funciones puras sobre listas (en SQL equivalen a SUM … GROUP BY cuenta).
  */
 
-export type FlowKind = 'expense' | 'income' | 'card-payment' | 'loan' | 'collection';
+export type FlowKind = 'expense' | 'income' | 'card-payment' | 'loan' | 'collection' | 'transfer';
 
 /** Efecto de un registro sobre una cuenta: positivo entra dinero, negativo sale (o aumenta la deuda). */
 export interface Flow {
@@ -31,6 +31,10 @@ export function buildFlows(r: MoneyRecords): Flow[] {
       v.sourceAccountId ? [{ accountId: v.sourceAccountId, amount: -v.amount, date: v.date, kind: 'loan' }] : [],
     ),
     ...r.collections.map((c): Flow => ({ accountId: c.accountId, amount: c.amount, date: c.date, kind: 'collection' })),
+    ...r.transfers.flatMap((t): Flow[] => [
+      { accountId: t.fromAccountId, amount: -t.amount, date: t.date, kind: 'transfer' },
+      { accountId: t.toAccountId, amount: t.amount, date: t.date, kind: 'transfer' },
+    ]),
   ];
 }
 
@@ -138,7 +142,7 @@ export function computePosition(accounts: readonly Account[], records: MoneyReco
   const byAccount = flowsByAccount(buildFlows(records));
   const balanceOf = (a: Account) => accountBalance(a, byAccount.get(a.id) ?? []);
 
-  const assets = accounts.filter((a) => a.kind === 'asset').map((account) => ({ account, balance: balanceOf(account) }));
+  const assets = accounts.filter((a) => a.kind !== 'credit').map((account) => ({ account, balance: balanceOf(account) }));
   const cards = accounts
     .filter((a) => a.kind === 'credit')
     .map((account) => ({
@@ -187,7 +191,7 @@ export function balanceSeries(
   const daily = new Map<ISODate, number>();
   let firstKnown: ISODate | null = null;
   for (const account of accounts) {
-    if (account.kind !== 'asset') continue;
+    if (account.kind === 'credit') continue;
     const counted = countedFlows(account, byAccount.get(account.id) ?? []);
     if (!counted) continue;
     known = true;

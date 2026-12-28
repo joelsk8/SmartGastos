@@ -70,7 +70,7 @@ describe('tolerancia', () => {
     expect(parse('15000 uber').subcategoryId).toBe('cat-transporte--taxi-y-apps');
     expect(parse('38900 netflix tc')).toMatchObject({
       subcategoryId: 'cat-suscripciones--streaming',
-      accountId: 'acc-tarjeta-credito',
+      accountId: 'acc-nu',
       paymentMethodId: 'pm-tarjeta-credito',
     });
     expect(parse('120000 luz').subcategoryId).toBe('cat-hogar--servicios-publicos');
@@ -118,9 +118,18 @@ describe('ambigüedades', () => {
     expect(result.accountId).toBeUndefined();
     expect(result.paymentMethodId).toBeUndefined();
     const account = result.ambiguities.find((a) => a.field === 'account');
-    expect(account?.options.map((o) => o.label).sort()).toEqual(['Tarjeta crédito', 'Tarjeta débito']);
-    expect(account?.options[0]?.patch.accountId).toMatch(/^acc-tarjeta/);
+    expect(account?.options.map((o) => o.label).sort()).toEqual(['Nu', 'Tarjeta débito']);
     expect(result.subcategoryId).toBe('cat-alimentacion--mercado');
+  });
+
+  it('"tc" sirve para cualquier tarjeta de crédito; con varias, pregunta cuál', () => {
+    const nu = context.accounts.find((a) => a.id === 'acc-nu')!;
+    const visa = { ...nu, id: 'visa', name: 'Visa' };
+    const only = { ...context, accounts: [...context.accounts.filter((a) => a !== nu), visa] };
+    expect(parse('38900 netflix tc', only).accountId).toBe('visa');
+    const both = parse('38900 netflix tc', { ...context, accounts: [...context.accounts, visa] });
+    expect(both.accountId).toBeUndefined();
+    expect(both.ambiguities.find((a) => a.field === 'account')?.options.map((o) => o.label).sort()).toEqual(['Nu', 'Visa']);
   });
 
   it('subcategorías con el mismo nombre en varias categorías', () => {

@@ -6,6 +6,7 @@ import { phraseWords } from '../vocabulary';
 import {
   ACCOUNT_KEYWORDS,
   CATEGORY_KEYWORDS,
+  CREDIT_CARD_KEYWORDS,
   CONNECTORS,
   PAYMENT_METHOD_KEYWORDS,
   RELATIVE_DATES,
@@ -95,6 +96,11 @@ function catalogEntities(field: 'account' | 'paymentMethod', items: readonly Cat
   }));
 }
 
+function accountKeywords(accounts: readonly Account[]): Record<string, string[]> {
+  const cards = accounts.filter((a) => a.kind === 'credit').map((a) => [a.id, [...(ACCOUNT_KEYWORDS[a.id] ?? []), ...CREDIT_CARD_KEYWORDS]]);
+  return { ...ACCOUNT_KEYWORDS, ...Object.fromEntries(cards) };
+}
+
 function categoryEntities(categories: readonly Category[], vocabulary: readonly VocabularyTerm[]): Entity[] {
   // Términos del usuario: van a la subcategoría si sigue activa; si no, a la categoría.
   const userPhrases = new Map<string, Phrase[]>();
@@ -165,7 +171,7 @@ export class SmartQuickEntryParser implements QuickEntryParser {
 
     // Cuenta y método se evalúan sobre los mismos tokens: "efectivo" puede ser ambos.
     const snapshot = new Set(used);
-    const accountPick = this.resolve(tokens, catalogEntities('account', context.accounts, ACCOUNT_KEYWORDS), snapshot, result);
+    const accountPick = this.resolve(tokens, catalogEntities('account', context.accounts, accountKeywords(context.accounts)), snapshot, result);
     const methodPick = this.resolve(tokens, catalogEntities('paymentMethod', context.paymentMethods, PAYMENT_METHOD_KEYWORDS), snapshot, result);
     for (const pick of [accountPick, methodPick]) {
       if (!pick) continue;
@@ -295,7 +301,7 @@ export class SmartQuickEntryParser implements QuickEntryParser {
           if (fits) {
             consider({ entity, positions, score: exact ? phrase.score : phrase.score - SCORE.fuzzyPenalty, certain: exact });
           } else if (k >= 2) {
-            // Nombre parcial: "tarjeta" → Tarjeta débito / Tarjeta crédito.
+            // Nombre parcial: "tarjeta" → Tarjeta débito o cualquier tarjeta de crédito.
             for (const position of content) {
               if (tokens[position]?.clean === phrase.words[0]) {
                 consider({ entity, positions: [position], score: SCORE.partial, certain: false });

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { addExpense, addIncome, addReceivable, openApp, setBalance, testDates } from './helpers';
+import { addExpense, addIncome, addReceivable, addTransfer, openApp, setBalance, testDates } from './helpers';
 
 /** Escanea la página con axe (WCAG 2.1 A/AA) y devuelve un resumen legible de las infracciones. */
 async function scan(page: Page, label: string) {
@@ -17,6 +17,8 @@ const SCREENS = [
   ['mas', './#/mas'],
   ['ingresos', './#/mas/ingresos'],
   ['ingreso nuevo', './#/mas/ingresos?nuevo=1'],
+  ['transferencias', './#/mas/transferencias'],
+  ['transferencia nueva', './#/mas/transferencias?nuevo=1'],
   ['tarjetas', './#/mas/tarjetas'],
   ['tarjeta nueva', './#/mas/cuentas?nueva=tarjeta'],
   ['por cobrar', './#/mas/por-cobrar'],
@@ -38,6 +40,7 @@ test('pantallas sin infracciones de accesibilidad (modo claro y oscuro)', async 
   await addExpense(page, { amount: '60000', description: 'Audífonos', category: 'Tecnología', account: 'Nu' });
   await setBalance(page, 'Nequi', '10000');
   await addIncome(page, { amount: '900000', description: 'Sueldo', account: 'Bancolombia' });
+  await addTransfer(page, { amount: '5000', from: 'Nequi', to: 'Bancolombia' });
   await addReceivable(page, { amount: '80000', person: 'Juan', concept: 'Préstamo' });
   await page.goto('./#/mas/presupuestos');
   await page.getByRole('button', { name: 'Nuevo' }).click();
