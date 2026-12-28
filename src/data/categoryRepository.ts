@@ -3,7 +3,7 @@ import { newId } from '../domain/text';
 import type { Category, Subcategory } from '../domain/types';
 import { isValidColor, validateCatalogName } from '../domain/validation';
 import { sortCatalog } from './catalogRepository';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 import { abortWith } from './tx';
 import { countRecurringUsage } from './usage';
 

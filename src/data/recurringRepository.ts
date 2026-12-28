@@ -4,7 +4,7 @@ import { anchorDayOf, nextOccurrence, normalizeRecurringInput, recurringToExpens
 import { newId } from '../domain/text';
 import type { Catalogs, Expense, ISODate, RecurringExpense, RecurringInput } from '../domain/types';
 import { validateExpense } from '../domain/validation';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 import { abortWith } from './tx';
 
 export class RecurringRepository {
@@ -112,12 +112,12 @@ export class RecurringRepository {
 
   /** Omite la ocurrencia pendiente sin registrar gasto (p. ej. un mes que no se pagó). */
   async skip(id: string, occurrence: ISODate): Promise<RecurringExpense> {
-    const tx = this.db.transaction('recurring', 'readwrite');
-    const recurring = await tx.store.get(id);
+    const tx = this.db.transaction(['recurring'], 'readwrite');
+    const recurring = await tx.objectStore('recurring').get(id);
     if (!recurring) return abortWith(tx, new NotFoundError('Gasto recurrente'));
     if (recurring.nextDate !== occurrence) return abortWith(tx, new DomainError('Esa fecha ya no está pendiente'));
     const item = { ...recurring, nextDate: this.advance(recurring), updatedAt: new Date().toISOString() };
-    await tx.store.put(item);
+    await tx.objectStore('recurring').put(item);
     await tx.done;
     return item;
   }

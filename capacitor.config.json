@@ -1,0 +1,16 @@
+{
+  "appId": "io.github.joelsk8.smartgastos",
+  "appName": "SmartGastos",
+  "webDir": "dist-native",
+  "plugins": {
+    "CapacitorSQLite": {
+      "iosDatabaseLocation": "Library/CapacitorDatabase",
+      "iosExcludeFromBackup": true,
+      "iosIsEncryption": false,
+      "androidIsEncryption": false
+    },
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

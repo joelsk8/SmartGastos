@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
+import { platform } from '@platform';
 import { useApp } from '../../app/AppContext';
 import { ROUTES } from '../../app/router';
 import { todayISO } from '../../domain/dates';
@@ -6,7 +7,6 @@ import { errorMessage } from '../../domain/errors';
 import { CsvExportSheet } from '../components/CsvExportSheet';
 import { Icon } from '../components/Icon';
 import { Card, ScreenHeader } from '../components/ScreenHeader';
-import { downloadFile } from '../download';
 
 export function BackupScreen() {
   const { repos, data, refresh, notify, confirm } = useApp();
@@ -17,8 +17,8 @@ export function BackupScreen() {
   const exportData = async () => {
     try {
       const backup = await repos.backup.exportAll();
-      downloadFile(`smartgastos-${todayISO()}.json`, JSON.stringify(backup, null, 2), 'application/json');
-      notify('Respaldo exportado');
+      const saved = await platform.saveFile({ name: `smartgastos-${todayISO()}.json`, content: JSON.stringify(backup, null, 2), mimeType: 'application/json' });
+      if (saved !== null) notify(saved ? `Respaldo guardado en ${saved}` : 'Respaldo exportado');
     } catch (error) {
       notify(errorMessage(error), 'error');
     }
@@ -65,7 +65,7 @@ export function BackupScreen() {
           <div>
             <h2>Exportar respaldo</h2>
             <p className="card-note">
-              Descarga un archivo JSON con tus {data.expenses.length} gastos, ingresos, transferencias, tarjetas y pagos, dinero por cobrar y toda la
+              Guarda un archivo JSON con tus {data.expenses.length} gastos, ingresos, transferencias, tarjetas y pagos, dinero por cobrar y toda la
               configuración: categorías, cuentas, métodos, presupuestos, gastos recurrentes y vocabulario. Sirve para restaurar o pasar tus datos a otro dispositivo.
             </p>
           </div>
@@ -90,7 +90,7 @@ export function BackupScreen() {
         <input
           ref={fileRef}
           type="file"
-          accept="application/json,.json"
+          accept={platform.backupFileTypes}
           hidden
           onChange={importData}
           data-testid="import-input"

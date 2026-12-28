@@ -1,6 +1,6 @@
 # SmartGastos
 
-Centro financiero personal: **gastos, ingresos, saldo, tarjetas y dinero por cobrar**. Es una PWA instalable, pensada primero para el celular, que funciona **sin conexión** y guarda todo **solo en el dispositivo**: sin cuentas, sin nube, sin APIs externas, sin analítica ni rastreo.
+Centro financiero personal: **gastos, ingresos, saldo, tarjetas y dinero por cobrar**. Funciona en la web (PWA instalable), **Android** e **iOS** con el mismo código, **sin conexión**, y guarda todo **solo en el dispositivo**: sin cuentas, sin nube, sin APIs externas, sin analítica ni rastreo.
 
 ## Funcionalidades
 
@@ -35,7 +35,7 @@ Centro financiero personal: **gastos, ingresos, saldo, tarjetas y dinero por cob
 
 ## Requisitos e instalación
 
-Requiere Node.js 20 o superior (desarrollado con Node 24) y npm. Las pruebas E2E usan el Google Chrome instalado.
+Requiere Node.js 24 y npm. Las pruebas E2E usan el Google Chrome instalado.
 
 ```bash
 npm install
@@ -43,6 +43,29 @@ npm run dev        # desarrollo en http://localhost:5173
 npm run build      # verificación de tipos + build de producción en dist/
 npm run preview    # sirve el build en http://localhost:4173 (con service worker)
 ```
+
+## Apps de Android e iOS
+
+Son el mismo proyecto empaquetado con [Capacitor](https://capacitorjs.com): `android/` y `ios/` solo contienen la configuración nativa. Id de la aplicación: `io.github.joelsk8.smartgastos` (no se puede cambiar después de publicarla en una tienda).
+
+```bash
+npm run android    # compila, sincroniza y abre Android Studio
+npm run ios        # lo mismo con Xcode (solo en macOS)
+```
+
+- **Android**: requiere JDK 21 y el SDK de Android (`ANDROID_HOME`, o `sdk.dir` en `android/local.properties`). APK de prueba sin abrir Android Studio: `npm run build:native && npx cap sync android`, y en `android/`, `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`. Para publicar, genera un paquete firmado con tu llave en Android Studio (*Build → Generate Signed App Bundle*); la llave nunca va en el repositorio.
+- **iOS**: requiere macOS con Xcode. En *Signing & Capabilities* elige tu equipo de Apple para instalarla en un iPhone o publicarla. El workflow `ios.yml` la compila y la abre en un simulador en cada cambio.
+  - En Windows, `cap sync ios` necesita permiso para crear enlaces simbólicos (modo de desarrollador); si no, sincroniza desde el Mac.
+- **Versión**: Android usa la de `package.json`; en iOS se cambia `MARKETING_VERSION` en Xcode.
+- **Íconos**: `npm run icons` genera los de la PWA y iOS desde `public/icons/icon.svg`; el de Android es un vector en `res/drawable`.
+
+### Pasar los datos de la web al celular
+
+1. En la web: *Más → Respaldo de datos → Exportar JSON*.
+2. Lleva el archivo al celular (Drive, correo, cable).
+3. En la app: *Más → Respaldo de datos → Importar JSON*. Llega todo: movimientos, cuentas, tarjetas, por cobrar, presupuestos y configuración.
+
+Sirve igual en sentido contrario y entre Android e iOS. Importar **reemplaza** los datos que haya en ese dispositivo.
 
 ## Publicación (GitHub Pages)
 
@@ -60,9 +83,12 @@ Para instalarla en el celular, abre la URL en Chrome (Android) o Safari (iOS) y 
 ```bash
 npm test           # unitarias e integración (Vitest + fake-indexeddb)
 npm run test:e2e   # E2E con Playwright (compila y levanta el preview)
+npm run test:android  # E2E sobre la app de Android en un emulador
 npm run typecheck  # TypeScript estricto
 ```
 
+- **SQLite**: las pruebas de repositorios corren completas dos veces, sobre IndexedDB y sobre SQLite (el incluido en Node). Además se prueban sus migraciones, transacciones y el paso de respaldos entre ambos.
+- **Android**: con un emulador encendido y `./gradlew installDebug`, ejecuta las pruebas de la web que no dependen del navegador, más las propias (persistencia al forzar el cierre, botón Atrás, pantallas y permisos). Borran los datos de la app, por eso solo aceptan emuladores.
 - **Unitarias**: dominio, intérprete, vocabulario, recurrentes, CSV, respaldos y repositorios. Incluyen las migraciones desde v1 hasta v5 con datos reales.
 - **E2E**: corren contra el build de producción servido en `/SmartGastos/`, igual que en Pages, en móvil (Pixel 7) y escritorio. Cubren CRUD, registro rápido, vocabulario, recurrentes (sin duplicados), CSV, respaldo, persistencia tras recargar, funcionamiento offline, teclado y accesibilidad con axe.
 
@@ -80,13 +106,25 @@ src/
 │   ├── csv.ts         Generación de CSV
 │   ├── backup.ts      Formato y validación de respaldos
 │   └── stats, budgets, filters, validation, money, dates, seed
-├── data/          IndexedDB (idb): db.ts (esquema y migraciones) y repositorios
+├── data/          Repositorios, iguales en todas las plataformas
+│   ├── storage.ts   Contrato de almacenamiento que usan
+│   ├── db.ts        Motor IndexedDB (web): esquema y migraciones
+│   └── sqlite/      Motor SQLite (Android e iOS): esquema, migraciones y conexión
+├── platform/      Lo único distinto por plataforma: web.ts y native.ts
 ├── app/           Estado global, router por hash y hooks de acciones
 └── ui/            Componentes y pantallas
-e2e/               Pruebas Playwright
+e2e/               Pruebas Playwright (web y, en android/, la app)
+android/, ios/     Proyectos nativos de Capacitor
 ```
 
-La UI nunca toca IndexedDB directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las dependencias de ejecución son `react`, `react-dom`, `idb`, `lucide-react` (íconos SVG) y `@fontsource-variable/onest` (tipografía), todas empaquetadas en el build, sin servicios externos. Los gráficos son SVG o CSS propios.
+```
+Pantallas → repositorios + domain/ → contrato storage.ts ─┬─ IndexedDB   (web / PWA)
+                                                          └─ SQLite      (Android / iOS)
+```
+
+El build elige la plataforma (`vite build` o `vite build --mode native`), así que la web no incluye SQLite y la app no incluye IndexedDB ni service worker. Cualquier entrada futura de datos debe pasar por los repositorios, que ya validan y no dependen de la interfaz.
+
+La UI nunca toca la base directamente: los repositorios validan con las reglas del dominio y verifican el uso dentro de la misma transacción. Las dependencias de ejecución son `react`, `react-dom`, `idb`, `lucide-react` (íconos SVG), `@fontsource-variable/onest` (tipografía) y, en las apps, Capacitor con `@capacitor-community/sqlite`, todas empaquetadas en el build, sin servicios externos. Los gráficos son SVG o CSS propios.
 
 ### Balance
 
@@ -104,10 +142,6 @@ El saldo, la deuda y lo pendiente por cobrar **no se guardan**: `domain/ledger.t
 
 El presupuesto es solo un límite de gasto: no interviene en el balance. Lo que decide si un gasto es deuda es el **tipo de la cuenta** (efectivo, banco, billetera digital o tarjeta de crédito), no el método de pago.
 
-### Migrar a Capacitor + SQLite
-
-La interfaz solo conoce el contrato `Repositories` (`src/data/index.ts`), y las reglas y cálculos son funciones puras en `domain/`. Para usar SQLite basta implementar ese contrato y pasarlo en `main.tsx`; los registros ya son planos y se relacionan por id (solo las subcategorías van dentro de su categoría). El respaldo JSON sirve para trasladar los datos.
-
 ## Sistema visual
 
 Todo parte de los tokens al inicio de `src/styles.css`; las pantallas no definen colores propios.
@@ -119,6 +153,8 @@ Todo parte de los tokens al inicio de `src/styles.css`; las pantallas no definen
 - **Navegación**: píldora inferior en celular y tableta; barra lateral desde 1024 px.
 
 ## Almacenamiento local y migraciones
+
+### Web: IndexedDB
 
 Los datos viven en IndexedDB (`smartgastos`). Al iniciar, la app solicita `navigator.storage.persist()` para que el navegador no los borre.
 
@@ -137,7 +173,19 @@ En v6, la cuenta genérica *Tarjeta crédito* se elimina solo si está vacía (s
 
 Las migraciones nunca modifican ni eliminan gastos. IndexedDB no permite volver a una versión anterior, así que la forma de revertir es el respaldo JSON. Si la app está abierta en otra pestaña con una versión antigua, esa pestaña se recarga sola.
 
+### Android e iOS: SQLite
+
+Una tabla por tipo de registro en `smartgastosSQLite.db`, dentro del almacenamiento privado de la app. La versión se guarda en la tabla `schema_migrations`; la v1 equivale a la v6 de IndexedDB. Al abrir, las migraciones pendientes se aplican en una sola transacción: si una falla, la base queda como estaba. Una base creada por una versión más nueva no se abre, para no dañarla.
+
+Para cambiar el esquema:
+
+1. Agrega una entrada con la versión siguiente al final de `MIGRATIONS` en `src/data/sqlite/migrations.ts`, sin editar las publicadas ni borrar datos (`ALTER TABLE … ADD COLUMN`, `CREATE TABLE`, `UPDATE`).
+2. Actualiza `TABLES` en `src/data/sqlite/schema.ts`; TypeScript y una prueba avisan si no coincide con el modelo o con la base.
+3. Haz el cambio equivalente para la web en `src/data/db.ts` y, si afecta al respaldo, en `src/domain/backup.ts`.
+
 ## Respaldo y exportación
+
+En el celular, exportar abre el menú para guardar o compartir el archivo. Android deja además una copia en `Documentos/SmartGastos`, con la hora en el nombre para no reemplazar la anterior.
 
 - **Respaldo JSON** (Más → Respaldo de datos): exporta e importa todo (gastos, catálogos, ingresos, transferencias, pagos de tarjeta, por cobrar, presupuestos, vocabulario y recurrentes).
   - La importación se valida por completo y reemplaza los datos en una sola transacción: si algo falla, no cambia nada.
@@ -153,4 +201,4 @@ Las migraciones nunca modifican ni eliminan gastos. IndexedDB no permite volver 
 
 ## Privacidad
 
-Todo permanece en el navegador del dispositivo. Haz respaldos periódicos: si borras los datos del sitio o desinstalas el navegador, los gastos se pierden.
+Todo permanece en el dispositivo. La app de Android ni siquiera pide permiso de internet, y en Android e iOS los datos quedan fuera de las copias en la nube del sistema. Por eso, **haz respaldos periódicos**: si borras los datos del sitio, desinstalas la app o cambias de teléfono sin exportar, se pierden.

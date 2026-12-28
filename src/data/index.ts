@@ -3,7 +3,7 @@ import { BudgetRepository } from './budgetRepository';
 import { CardPaymentRepository } from './cardPaymentRepository';
 import { CatalogRepository, type CatalogStoreName } from './catalogRepository';
 import { CategoryRepository } from './categoryRepository';
-import { openAppDB, type AppDB } from './db';
+import type { AppDB } from './storage';
 import { ExpenseRepository } from './expenseRepository';
 import { IncomeRepository } from './incomeRepository';
 import { ReceivableRepository } from './receivableRepository';
@@ -53,8 +53,4 @@ export function createRepositories(db: AppDB): Repositories {
     settings: new SettingsRepository(db),
     backup: new BackupRepository(db),
   };
-}
-
-export async function openRepositories(dbName?: string): Promise<Repositories> {
-  return createRepositories(await openAppDB(dbName));
 }

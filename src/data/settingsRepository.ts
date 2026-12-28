@@ -1,6 +1,6 @@
 import type { CsvSeparator } from '../domain/csv';
 import type { ID } from '../domain/types';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 /** Últimos valores usados al registrar, para precargar el formulario. */
 export interface LastUsed {

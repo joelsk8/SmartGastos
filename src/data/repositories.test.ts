@@ -3,9 +3,11 @@ import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DomainError, InUseError, ValidationError } from '../domain/errors';
 import { seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
+import { onSqlite, openTestDB } from '../test/engines';
 import { expenseInput } from '../test/fixtures';
-import { openAppDB, type AppDB } from './db';
+import { openAppDB } from './db';
 import { createRepositories, type Repositories } from './index';
+import type { AppDB } from './storage';
 
 let dbName: string;
 let db: AppDB;
@@ -15,7 +17,7 @@ let n = 0;
 beforeEach(async () => {
   n += 1;
   dbName = `test-${n}`;
-  db = await openAppDB(dbName);
+  db = await openTestDB(dbName);
   repos = createRepositories(db);
 });
 
@@ -23,7 +25,7 @@ afterEach(() => db.close());
 
 async function reopen() {
   db.close();
-  db = await openAppDB(dbName);
+  db = await openTestDB(dbName);
   repos = createRepositories(db);
 }
 
@@ -255,7 +257,7 @@ describe('ExpenseRepository.restore', () => {
   });
 });
 
-describe('migración v1 → v2', () => {
+describe.skipIf(onSqlite)('migración v1 → v2', () => {
   it('conserva los datos, crea presupuestos y asigna métodos por defecto', async () => {
     const name = `legacy-${n}`;
     // Base de datos tal como la creaba la Fase 1 (versión 1, sin presupuestos).
@@ -430,7 +432,7 @@ describe('respaldo con datos v3', () => {
   });
 });
 
-describe('migraciones v2 → v6', () => {
+describe.skipIf(onSqlite)('migraciones v2 → v6', () => {
   it('conserva gastos, presupuestos y configuración sin duplicar; agrega los almacenes nuevos', async () => {
     const name = `v2-${n}`;
     // Base de datos tal como la dejaba la Fase 2 (versión 2).

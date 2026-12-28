@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fondo de la aplicación (variable bg de src/styles.css): evita destellos al abrir. -->
+    <color name="app_background">#E9F2EC</color>
+    <color name="accent">#0F766E</color>
+</resources>

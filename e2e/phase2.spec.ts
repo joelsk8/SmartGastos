@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { addExpense, goTo, openApp, testDates } from './helpers';
 
 const money = (text: string | null) => (text ?? '').replace(/\s/g, ' ');

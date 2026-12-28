@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, webTest, type Page } from './test';
 import { addExpense, addIncome, addReceivable, addTransfer, expectMoney, goTo, money, openApp, pickAccount, setBalance } from './helpers';
 
 async function payCard(page: Page, card: string, from: string, amount: string | 'todo') {
@@ -195,7 +195,7 @@ test('respaldo y CSV incluyen ingresos, pagos y por cobrar', async ({ page }) =>
   await expect(page.getByRole('button', { name: /Bancolombia → Nequi/ })).toContainText('Ahorro');
 });
 
-test('una base v4 existente se migra sola al abrir la versión nueva', async ({ page }) => {
+webTest('una base v4 existente se migra sola al abrir la versión nueva', async ({ page }) => {
   // Crea una base v4 real en el navegador antes de que cargue la aplicación.
   await page.route('**/seed.html', (route) => route.fulfill({ contentType: 'text/html', body: '<p>seed</p>' }));
   await page.goto('./seed.html');
@@ -247,7 +247,7 @@ test('una base v4 existente se migra sola al abrir la versión nueva', async ({ 
   await expect(page.getByRole('button', { name: /^Ver Nu/ })).toBeVisible();
 });
 
-test('ingresos, pagos y transferencias funcionan sin conexión', async ({ page, context }) => {
+webTest('ingresos, pagos y transferencias funcionan sin conexión', async ({ page, context }) => {
   await openApp(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

@@ -3,7 +3,7 @@ import { receivableStatus } from '../domain/ledger';
 import { normalizeCollection, normalizeReceivable, validateCollection, validateReceivable } from '../domain/moneyRecords';
 import { newId } from '../domain/text';
 import type { Collection, CollectionInput, Receivable, ReceivableInput } from '../domain/types';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 import { abortWith } from './tx';
 
 /** Dinero por cobrar y sus cobros. El estado (pendiente, parcial, cobrado) se deduce de los cobros. */

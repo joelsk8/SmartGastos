@@ -2,7 +2,7 @@ import { NotFoundError, ValidationError } from '../domain/errors';
 import { normalizeIncome, validateIncome } from '../domain/moneyRecords';
 import { newId } from '../domain/text';
 import type { Income, IncomeInput } from '../domain/types';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 export class IncomeRepository {
   constructor(private readonly db: AppDB) {}

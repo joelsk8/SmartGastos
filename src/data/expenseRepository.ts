@@ -3,7 +3,7 @@ import { sortExpenses } from '../domain/filters';
 import { newId } from '../domain/text';
 import type { Catalogs, DateRange, Expense, ExpenseInput } from '../domain/types';
 import { normalizeExpenseInput, validateExpense } from '../domain/validation';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 export class ExpenseRepository {
   constructor(private readonly db: AppDB) {}
@@ -14,8 +14,7 @@ export class ExpenseRepository {
   }
 
   async listByRange(range: DateRange): Promise<Expense[]> {
-    const items = await this.db.getAllFromIndex('expenses', 'by-date', IDBKeyRange.bound(range.start, range.end));
-    return sortExpenses(items, 'date-desc');
+    return (await this.list()).filter((e) => e.date >= range.start && e.date <= range.end);
   }
 
   async get(id: string): Promise<Expense> {

@@ -2,7 +2,7 @@ import { NotFoundError, ValidationError } from '../domain/errors';
 import { normalizeTransfer, validateTransfer } from '../domain/moneyRecords';
 import { newId } from '../domain/text';
 import type { Transfer, TransferInput } from '../domain/types';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 /** Transferencias entre cuentas propias. Un solo registro mueve ambos saldos (ver domain/ledger). */
 export class TransferRepository {

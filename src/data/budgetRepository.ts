@@ -2,7 +2,7 @@ import { validateBudget } from '../domain/budgets';
 import { NotFoundError, ValidationError } from '../domain/errors';
 import { newId } from '../domain/text';
 import type { Budget, BudgetInput } from '../domain/types';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 const PERIOD_ORDER = { week: 0, month: 1, year: 2 } as const;
 

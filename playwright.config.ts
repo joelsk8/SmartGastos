@@ -10,6 +10,8 @@ const BASE_PATH = '/SmartGastos/';
  */
 export default defineConfig({
   testDir: 'e2e',
+  // Las de la app instalada usan playwright.android.config.ts.
+  testIgnore: 'android/**',
   fullyParallel: false,
   workers: 1,
   retries: 0,

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
+import { platform } from '@platform';
 import { useApp } from '../../app/AppContext';
 import { CSV_DATASETS, CSV_SEPARATORS, datasetToCsv, expensesToCsv, type CsvDataset, type CsvSeparator } from '../../domain/csv';
 import { errorMessage } from '../../domain/errors';
 import { formatCOP } from '../../domain/money';
 import type { Expense } from '../../domain/types';
-import { downloadFile } from '../download';
 import { ChipGroup } from './ChipGroup';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
@@ -38,9 +38,14 @@ export function CsvExportSheet({ expenses, scope, fileName, allDatasets = false,
   const exportCsv = async () => {
     try {
       const csv = isExpenses ? expensesToCsv(expenses, data, separator) : datasetToCsv(dataset, data, today, separator).csv;
-      downloadFile(isExpenses ? fileName : `smartgastos-${selected?.file}-${today}.csv`, csv, 'text/csv;charset=utf-8');
+      const saved = await platform.saveFile({
+        name: isExpenses ? fileName : `smartgastos-${selected?.file}-${today}.csv`,
+        content: csv,
+        mimeType: 'text/csv;charset=utf-8',
+      });
       await repos.settings.setCsvSeparator(separator);
-      notify(`CSV exportado (${countText})`);
+      if (saved === null) return;
+      notify(saved ? `CSV guardado en ${saved}` : `CSV exportado (${countText})`);
       onClose();
     } catch (error) {
       notify(errorMessage(error), 'error');

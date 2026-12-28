@@ -4,7 +4,7 @@ import { isValidDueDay } from '../domain/moneyRecords';
 import { newId } from '../domain/text';
 import type { Account, AccountKind, CatalogEntry, ID, PaymentMethod } from '../domain/types';
 import { validateCatalogName } from '../domain/validation';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 import { countAccountUsage, loadMoneyRecords, MONEY_STORES, readMoneyRecords } from './moneyRecords';
 import { abortWith } from './tx';
 import { countRecurringUsage } from './usage';

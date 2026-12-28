@@ -3,7 +3,7 @@ import { accountBalance, buildFlows } from '../domain/ledger';
 import { normalizeCardPayment, validateCardPayment } from '../domain/moneyRecords';
 import { newId } from '../domain/text';
 import type { CardPayment, CardPaymentInput, ID } from '../domain/types';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 import { MONEY_STORES, readMoneyRecords } from './moneyRecords';
 import { abortWith } from './tx';
 

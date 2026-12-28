@@ -2,7 +2,7 @@ import { NotFoundError, ValidationError } from '../domain/errors';
 import { newId } from '../domain/text';
 import type { Catalogs, VocabularyInput, VocabularyTerm } from '../domain/types';
 import { normalizeTerm, validateVocabulary } from '../domain/vocabulary';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 /** Vocabulario personal del registro rápido. */
 export class VocabularyRepository {

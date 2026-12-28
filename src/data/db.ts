@@ -1,52 +1,16 @@
-import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
+import { openDB, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
 import { NU_ACCOUNT_ID, NU_NAMES, SEED_ACCOUNT_DEFAULT_METHOD, seedAccounts, seedCategories, seedPaymentMethods, redundantGenericCards, upgradeAccount } from '../domain/seed';
 import { normalizeText } from '../domain/text';
-import type { Account, Budget, CardPayment, Category, Collection, Expense, Income, PaymentMethod, Receivable, RecurringExpense, Transfer, VocabularyTerm } from '../domain/types';
+import type { AppDB, SmartGastosSchema } from './storage';
 
 export const DB_NAME = 'smartgastos';
 export const DB_VERSION = 6;
 
-export interface SmartGastosSchema extends DBSchema {
-  expenses: {
-    key: string;
-    value: Expense;
-    indexes: {
-      'by-date': string;
-      'by-category': string;
-      'by-subcategory': string;
-      'by-account': string;
-      'by-payment-method': string;
-      /** v3: gastos generados por un recurrente (los manuales no tienen el campo y no se indexan). */
-      'by-recurring': string;
-    };
-  };
-  categories: { key: string; value: Category };
-  accounts: { key: string; value: Account };
-  paymentMethods: { key: string; value: PaymentMethod };
-  /** v2: presupuestos por categoría (o general) y período. */
-  budgets: { key: string; value: Budget; indexes: { 'by-category': string } };
-  /** v3: vocabulario personal del registro rápido; la clave normalizada es única. */
-  vocabulary: { key: string; value: VocabularyTerm; indexes: { 'by-term': string; 'by-category': string } };
-  /** v3: gastos recurrentes. */
-  recurring: { key: string; value: RecurringExpense };
-  /** v5: dinero recibido. */
-  incomes: { key: string; value: Income };
-  /** v5: pagos de tarjetas de crédito. */
-  cardPayments: { key: string; value: CardPayment };
-  /** v5: dinero por cobrar y sus cobros. */
-  receivables: { key: string; value: Receivable };
-  collections: { key: string; value: Collection; indexes: { 'by-receivable': string } };
-  /** v6: transferencias entre cuentas propias. */
-  transfers: { key: string; value: Transfer };
-  /** Preferencias y metadatos clave/valor. */
-  meta: { key: string; value: unknown };
-}
-
-export type AppDB = IDBPDatabase<SmartGastosSchema>;
+type IndexedAppDB = IDBPDatabase<SmartGastosSchema>;
 type UpgradeTx = IDBPTransaction<SmartGastosSchema, StoreNames<SmartGastosSchema>[], 'versionchange'>;
 
 /** v1: almacenes base y datos iniciales. */
-function migrateV1(db: AppDB, tx: UpgradeTx) {
+function migrateV1(db: IndexedAppDB, tx: UpgradeTx) {
   const expenses = db.createObjectStore('expenses', { keyPath: 'id' });
   expenses.createIndex('by-date', 'date');
   expenses.createIndex('by-category', 'categoryId');
@@ -65,7 +29,7 @@ function migrateV1(db: AppDB, tx: UpgradeTx) {
 }
 
 /** v2: presupuestos y método de pago por defecto en las cuentas existentes. */
-async function migrateV2(db: AppDB, tx: UpgradeTx) {
+async function migrateV2(db: IndexedAppDB, tx: UpgradeTx) {
   const budgets = db.createObjectStore('budgets', { keyPath: 'id' });
   budgets.createIndex('by-category', 'categoryId');
 
@@ -85,7 +49,7 @@ async function migrateV2(db: AppDB, tx: UpgradeTx) {
  * una versión anterior; para regresar a una versión previa de la app se usa
  * el respaldo JSON, que conserva todos los datos.)
  */
-function migrateV3(db: AppDB, tx: UpgradeTx) {
+function migrateV3(db: IndexedAppDB, tx: UpgradeTx) {
   const vocabulary = db.createObjectStore('vocabulary', { keyPath: 'id' });
   vocabulary.createIndex('by-term', 'normalized', { unique: true });
   vocabulary.createIndex('by-category', 'categoryId');
@@ -118,7 +82,7 @@ async function migrateV4(tx: UpgradeTx) {
  * y día de pago. No toca los gastos: los hechos antes con una tarjeta pasan a formar parte de
  * su deuda porque ya guardan la cuenta. El saldo queda sin indicar hasta que el usuario lo escriba.
  */
-async function migrateV5(db: AppDB, tx: UpgradeTx) {
+async function migrateV5(db: IndexedAppDB, tx: UpgradeTx) {
   db.createObjectStore('incomes', { keyPath: 'id' });
   db.createObjectStore('cardPayments', { keyPath: 'id' });
   db.createObjectStore('receivables', { keyPath: 'id' });
@@ -132,7 +96,7 @@ async function migrateV5(db: AppDB, tx: UpgradeTx) {
  * solo si está vacía y ya hay una tarjeta con nombre propio (como Nu): eran el mismo instrumento.
  * Con cualquier registro o deuda se conserva intacta.
  */
-async function migrateV6(db: AppDB, tx: UpgradeTx) {
+async function migrateV6(db: IndexedAppDB, tx: UpgradeTx) {
   db.createObjectStore('transfers', { keyPath: 'id' });
   const store = tx.objectStore('accounts');
   const accounts = (await store.getAll()).map(upgradeAccount);
@@ -147,10 +111,10 @@ async function migrateV6(db: AppDB, tx: UpgradeTx) {
 }
 
 /**
- * Abre la base de datos local. Cada versión nueva agrega su función de
+ * Abre la base de datos de la versión web. Cada versión nueva agrega su función de
  * migración y se encadena aquí sin modificar las anteriores.
  */
-export function openAppDB(name: string = DB_NAME): Promise<AppDB> {
+export function openAppDB(name: string = DB_NAME): Promise<AppDB & { readonly version: number }> {
   const opened = openDB<SmartGastosSchema>(name, DB_VERSION, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) migrateV1(db, tx);
@@ -169,5 +133,6 @@ export function openAppDB(name: string = DB_NAME): Promise<AppDB> {
       });
     },
   });
-  return opened;
+  // `idb` cumple el contrato de storage.ts, pero sus tipos genéricos no se dejan comparar.
+  return opened as Promise<unknown> as ReturnType<typeof openAppDB>;
 }

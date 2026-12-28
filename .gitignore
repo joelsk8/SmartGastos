@@ -15,3 +15,8 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Apps nativas (Capacitor)
+dist-native/
+*.jks
+*.keystore

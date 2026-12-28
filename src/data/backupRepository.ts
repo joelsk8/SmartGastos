@@ -1,5 +1,5 @@
 import { createBackup, parseBackup, type BackupFile } from '../domain/backup';
-import type { AppDB } from './db';
+import type { AppDB } from './storage';
 
 export interface ImportSummary {
   expenses: number;

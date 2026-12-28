@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SmartGastos</string>
+    <string name="title_activity_main">SmartGastos</string>
+    <string name="package_name">io.github.joelsk8.smartgastos</string>
+    <string name="custom_url_scheme">io.github.joelsk8.smartgastos</string>
+</resources>

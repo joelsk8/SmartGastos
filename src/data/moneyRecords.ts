@@ -1,6 +1,6 @@
 import type { StoreNames } from 'idb';
 import type { ID, MoneyRecords } from '../domain/types';
-import type { AppDB, SmartGastosSchema } from './db';
+import type { AppDB, SmartGastosSchema } from './storage';
 
 /** Almacenes que mueven dinero o deuda: los que necesita el balance (domain/ledger). */
 export const MONEY_STORES = ['expenses', 'incomes', 'cardPayments', 'receivables', 'collections', 'transfers'] as const satisfies StoreNames<SmartGastosSchema>[];

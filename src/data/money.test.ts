@@ -7,10 +7,12 @@ import { computePosition } from '../domain/ledger';
 import type { Account } from '../domain/types';
 import { seedAccounts, seedCategories, seedPaymentMethods } from '../domain/seed';
 import { computePeriodStats } from '../domain/stats';
+import { onSqlite, openTestDB } from '../test/engines';
 import { expenseInput } from '../test/fixtures';
-import { openAppDB, type AppDB } from './db';
+import { openAppDB } from './db';
 import { createRepositories, type Repositories } from './index';
 import { loadMoneyRecords } from './moneyRecords';
+import type { AppDB } from './storage';
 
 const TODAY = '2026-12-20';
 let db: AppDB;
@@ -19,7 +21,7 @@ let n = 0;
 
 beforeEach(async () => {
   n += 1;
-  db = await openAppDB(`money-${n}`);
+  db = await openTestDB(`money-${n}`);
   repos = createRepositories(db);
 });
 afterEach(() => db.close());
@@ -155,7 +157,7 @@ describe('respaldo y CSV', () => {
     await fill();
     const before = await position();
     const backup = JSON.parse(JSON.stringify(await repos.backup.exportAll()));
-    const other = await openAppDB(`money-restore-${n}`);
+    const other = await openTestDB(`money-restore-${n}`);
     const restored = createRepositories(other);
     expect(await restored.backup.importAll(backup)).toMatchObject({ expenses: 1, incomes: 1, cardPayments: 1, receivables: 1, collections: 1, transfers: 1 });
     expect(computePosition(await restored.accounts.list(), await loadMoneyRecords(other), TODAY)).toEqual(before);
@@ -210,7 +212,7 @@ describe('respaldo y CSV', () => {
   });
 });
 
-it('migración v4 → v6: conserva todo y convierte las compras con tarjeta en deuda', async () => {
+it.skipIf(onSqlite)('migración v4 → v6: conserva todo y convierte las compras con tarjeta en deuda', async () => {
   const name = `v4-${n}`;
   const now = '2026-12-01T00:00:00.000Z';
   const v4 = await openDB(name, 4, {
@@ -305,7 +307,7 @@ describe('tarjeta genérica duplicada', () => {
     return { r, accounts, pos, before, after: await migrated.getAll('expenses'), db: migrated };
   }
 
-  it('v5 → v6: vacía, se quita; deuda, gastos y saldos quedan iguales y los tipos se detallan', async () => {
+  it.skipIf(onSqlite)('v5 → v6: vacía, se quita; deuda, gastos y saldos quedan iguales y los tipos se detallan', async () => {
     const m = await openV5();
     expect(m.after).toEqual(m.before);
     const { cards, debt } = await m.pos();
@@ -317,13 +319,13 @@ describe('tarjeta genérica duplicada', () => {
     m.db.close();
   });
 
-  it('funciona con cualquier tarjeta, no solo Nu', async () => {
+  it.skipIf(onSqlite)('funciona con cualquier tarjeta, no solo Nu', async () => {
     const m = await openV5({ card: { name: 'Falabella' } });
     expect((await m.pos()).cards.map((c) => c.account.name)).toEqual(['Falabella']);
     m.db.close();
   });
 
-  it.each<[string, Seed]>([
+  it.skipIf(onSqlite).each<[string, Seed]>([
     ['un gasto', { expenseOn: 'acc-tarjeta-credito' }],
     ['un recurrente', { recurringOn: 'acc-tarjeta-credito' }],
     ['deuda indicada', { generic: { initialBalance: -90_000 } }],
@@ -336,7 +338,7 @@ describe('tarjeta genérica duplicada', () => {
     m.db.close();
   });
 
-  it('unir tarjetas pasa compras, recurrentes, pagos y deuda sin perder ni duplicar nada', async () => {
+  it.skipIf(onSqlite)('unir tarjetas pasa compras, recurrentes, pagos y deuda sin perder ni duplicar nada', async () => {
     const m = await openV5({ expenseOn: 'acc-tarjeta-credito', recurringOn: 'acc-tarjeta-credito', generic: { initialBalance: -10_000, dueDay: 5 } });
     await m.r.cardPayments.create({ cardId: 'acc-tarjeta-credito', accountId: 'acc-nequi', amount: 15_000, date: '2026-12-15' });
     const before = await m.pos();
