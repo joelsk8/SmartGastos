@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-latest
+    # Intel: los Mac ARM gratuitos de GitHub a veces no tienen cupo y el trabajo se cancela sin ejecutarse.
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -33,8 +34,9 @@ jobs:
 
       - name: Compilar para el simulador
         run: |
-          set -o pipefail
-          xcodebuild -version
+          # La versión más reciente de Xcode instalada (la predeterminada puede ser más antigua).
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -iv beta | sort -V | tail -1)"
+          echo "::notice::$(xcodebuild -version | head -1)"
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1 \
             || { grep -E "error:" xcodebuild.log | sort -u | head -8 | sed 's/^/::error::/'; tail -60 xcodebuild.log; exit 1; }
